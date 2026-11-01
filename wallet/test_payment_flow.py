@@ -176,6 +176,68 @@ class PayFromWalletServiceTests(TestCase):
         self.assertEqual(WalletPayment.objects.count(), 0)
 
 
+class PayFromWalletDuplicatePaymentGuardTests(TestCase):
+    """
+    A double-submitted payment (e.g. a parent double-clicking Pay before the
+    button disables) must not be allowed to charge the same fee twice - this
+    actually happened in production for several families before this guard
+    existed, each time firing two real Zainpay transfers for one fee.
+    """
+    def setUp(self):
+        self.fixture = make_fee_fixture()
+        self.parent_account = make_parent_account('duplicate-guard@example.com')
+        ParentStudentLink.objects.create(parent_account=self.parent_account, student=self.fixture['student'])
+        self.wallet = self.parent_account.wallet
+
+    def _fee_selections(self):
+        return [{
+            'student': self.fixture['student'],
+            'amount': Decimal('50000.00'),
+            'fee_structure': self.fixture['fee_structure'],
+        }]
+
+    @patch('wallet.services.wallet_service.zainpay_service.transfer_wallet_to_school')
+    def test_second_payment_for_an_already_paid_fee_is_rejected_before_any_transfer(self, mock_transfer):
+        credit_wallet(self.wallet.id, Decimal('200000.00'), 'dup-fund-1', 'Funding', 'zainpay_checkout_webhook')
+        mock_transfer.return_value = mock_transfer_success(Decimal('50000.00'))
+
+        wallet_service.pay_school_fees_from_wallet(
+            self.parent_account, self._fee_selections(), self.fixture['session'], self.fixture['term'],
+        )
+        mock_transfer.reset_mock()
+
+        with self.assertRaises(ValueError):
+            wallet_service.pay_school_fees_from_wallet(
+                self.parent_account, self._fee_selections(), self.fixture['session'], self.fixture['term'],
+            )
+
+        mock_transfer.assert_not_called()
+        self.assertEqual(Payment.objects.filter(student=self.fixture['student']).count(), 1)
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, Decimal('200000.00') - Decimal('50300.00'))
+
+    @patch('wallet.services.wallet_service.zainpay_service.transfer_wallet_to_school')
+    def test_a_different_fee_for_the_same_student_is_unaffected(self, mock_transfer):
+        other_fee = OtherFeeStructure.objects.create(
+            name='Tahfeez', amount=Decimal('15000.00'), session=self.fixture['session'], term=self.fixture['term'],
+        )
+        credit_wallet(self.wallet.id, Decimal('200000.00'), 'dup-fund-2', 'Funding', 'zainpay_checkout_webhook')
+        mock_transfer.return_value = mock_transfer_success(Decimal('50000.00'))
+        wallet_service.pay_school_fees_from_wallet(
+            self.parent_account, self._fee_selections(), self.fixture['session'], self.fixture['term'],
+        )
+
+        mock_transfer.return_value = mock_transfer_success(Decimal('15000.00'))
+        wallet_payment = wallet_service.pay_school_fees_from_wallet(
+            self.parent_account,
+            [{'student': self.fixture['student'], 'amount': Decimal('15000.00'), 'other_fee': other_fee}],
+            self.fixture['session'], self.fixture['term'],
+        )
+
+        self.assertEqual(wallet_payment.payments.count(), 1)
+        self.assertEqual(Payment.objects.filter(student=self.fixture['student']).count(), 2)
+
+
 @override_settings(WALLET_FUNDING_PROVIDER='paystack')
 class PayFromWalletServicePaystackFallbackTests(TestCase):
     """

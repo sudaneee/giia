@@ -209,6 +209,56 @@ def transfer_wallet_to_school(amount, txn_ref, narration):
     return data
 
 
+def transfer_school_to_wallet(amount, txn_ref, narration):
+    """
+    The reverse of transfer_wallet_to_school: moves money from the school's
+    settlement Zainbox back to the wallet Zainbox. Used to reverse a wallet
+    fee payment that was later refunded (e.g. a duplicate charge caused by a
+    double-submitted payment), so the real money a parent gets credited back
+    internally is backed by real money actually sitting in the wallet Zainbox
+    again, not just a ledger entry. Same /bank/transfer/v2 endpoint as the
+    forward direction, with source and destination swapped.
+    """
+    amount_kobo = int(Decimal(str(amount)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) * 100)
+
+    payload = {
+        "destinationAccountNumber": settings.ZAINPAY_WALLET_ACCOUNT_NUMBER,
+        "destinationBankCode": settings.ZAINPAY_WALLET_BANK_CODE,
+        "amount": str(amount_kobo),
+        "sourceAccountNumber": settings.ZAINPAY_SCHOOL_SETTLEMENT_ACCOUNT_NUMBER,
+        "sourceBankCode": settings.ZAINPAY_SCHOOL_SETTLEMENT_BANK_CODE,
+        "zainboxCode": settings.ZAINPAY_SCHOOL_ZAINBOX_CODE,
+        "txnRef": txn_ref,
+        "narration": narration,
+        "callbackUrl": f"{settings.SITE_BASE_URL}/parent/webhooks/zainpay/",
+    }
+
+    logger.info('Zainpay reverse transfer request (ref %s): %s', txn_ref, payload)
+
+    try:
+        response = requests.post(
+            f"{settings.ZAINPAY_BASE_URL}/bank/transfer/v2",
+            headers=_headers(),
+            json=payload,
+            timeout=30,
+        )
+        result = response.json()
+    except (requests.RequestException, ValueError) as e:
+        logger.warning('Zainpay reverse transfer (ref %s) could not reach Zainpay: %s', txn_ref, e)
+        raise ZainpayTransferError(f"Could not reach Zainpay: {e}")
+
+    logger.info('Zainpay reverse transfer response (ref %s): status=%s body=%s', txn_ref, response.status_code, result)
+
+    data = result.get('data') or {}
+
+    if data.get('status') != 'success':
+        reason = data.get('failureReason') or result.get('description') or 'Transfer failed.'
+        logger.warning('Zainpay reverse transfer (ref %s) failed: %s | full response: %s', txn_ref, reason, result)
+        raise ZainpayTransferError(reason)
+
+    return data
+
+
 def verify_transfer(txn_ref):
     """
     Fallback check for a transfer whose initial response was ambiguous

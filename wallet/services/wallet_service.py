@@ -11,6 +11,8 @@ from django.db.models import F
 from django.db.transaction import TransactionManagementError
 from django.utils import timezone
 
+from src.models import Payment
+
 from wallet.models import DeferredZainpayTransfer, Wallet, WalletFundingRequest, WalletPayment, WalletTransaction
 
 from . import zainpay_service
@@ -220,6 +222,25 @@ def pay_school_fees_from_wallet(parent_account, fee_selections, session, term):
     total_fee_amount = sum(Decimal(str(item['amount'])) for item in fee_selections)
     if total_fee_amount <= 0:
         raise ValueError('Nothing to pay.')
+
+    # Guard against double-submitted payments (e.g. a parent double-clicking
+    # Pay before the button disables) producing two real Zainpay transfers
+    # for the same fee. Checked - and the whole batch rejected - before any
+    # real money moves, rather than after, since a real Zainbox-to-Zainbox
+    # transfer can't be silently undone the way a blocked debit can.
+    already_paid = [
+        item for item in fee_selections
+        if Payment.objects.filter(
+            student=item['student'], session=session, term=term, status='paid',
+            fee_structure=item.get('fee_structure'), other_fee=item.get('other_fee'),
+        ).exists()
+    ]
+    if already_paid:
+        names = ', '.join(
+            f"{item['student']} ({item['fee_structure'] if item.get('fee_structure') else item['other_fee']})"
+            for item in already_paid
+        )
+        raise ValueError(f"Already paid - not processed again to avoid a duplicate charge: {names}")
 
     txn_ref = str(uuid4())
     narration = f"Fee payment - {session} {term}"
