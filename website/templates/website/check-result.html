@@ -1,0 +1,23 @@
+{% extends 'website/base.html' %}
+{% load static %}
+{% block content %}
+<div class="gi-page">
+
+    {% include 'website/header.html' %}
+
+    <div class="gi-coming-soon">
+        <div>
+            <div class="gi-coming-soon__icon"><span class="fa fa-clipboard"></span></div>
+            <h1>Result Checking is Launching Soon</h1>
+            <p>We're putting the finishing touches on online result checking for parents. In the meantime, please contact the school office for your child's results.</p>
+            <div style="display:flex; gap:14px; justify-content:center; flex-wrap:wrap;">
+                <a href="{% url 'website-contact' %}" class="gi-btn gi-btn--primary">Contact the School</a>
+                <a href="{% url 'home' %}" class="gi-btn gi-btn--ghost">Back to Home</a>
+            </div>
+        </div>
+    </div>
+
+    {% include 'website/footer.html' %}
+
+</div>
+{% endblock content %}

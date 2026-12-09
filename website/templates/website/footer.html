@@ -1,95 +1,45 @@
 {% load static %}
-<div class="bottom-parallax">
-    <footer class="main-footer">
-        <!--Widgets Section-->
-        <div class="auto-container">
+<footer class="gi-footer">
+    <div class="gi-container">
 
-            <div class="widgets-section">
-                <div class="row clearfix">
+        <div class="gi-footer__grid">
 
-                    <!--Footer Column-->
-                    <div class="footer-column col-lg-6 col-md-6 col-sm-12">
-                        <!--About Widget-->
-                        <div class="footer-widget logo-widget">
-                            <div class="logo">
-                                <a href="index-2.html"><img src="{{ data.footer_logo.url }}" alt="" style="width: 150px;" /></a>
-                            </div>
-                            <div class="text">{{data.preamble|slice:350}}...</div>
-                            <a href="{% url 'about' %}" class="theme-btn btn-style-two">Read More</a>
-                        </div>
-                    </div>
-
-        
-
-                    <!--Footer Column-->
-                    <div class="footer-column col-lg-6 col-md-6 col-sm-12">
-                        <!--About Widget-->
-                        <div class="footer-widget news-widget">
-                            <h5>Latest News</h5>
-
-                            {%for blog in blogs%}
-                            <div class="news-widget-block">
-                                <div class="inner">
-                                    <div class="icon flaticon-world"></div>
-                                    <div class="post-date">{{blog.posted}}</div>
-                                    <div class="text"><a href="{% url 'news-single' blog.id %}">{{blog.title}}</a></div>
-                                </div>
-                            </div>
-                            {%endfor%}
-
-                        </div>
-                    </div>
-
+            <div>
+                <div class="gi-footer__logo">
+                    <img src="{{ data.footer_logo.url }}" alt="Great Insight Int'l Academy">
                 </div>
+                <p>{{data.preamble|slice:280}}&hellip;</p>
+                <a href="{% url 'about' %}" class="gi-btn gi-btn--gold gi-btn--sm">Read More</a>
             </div>
 
-            <!--Footer Info Section-->
-            <div class="footer-info-section">
-                <div class="row clearfix">
+            <div>
+                <h4>Quick Links</h4>
+                <ul class="gi-footer__list">
+                    <li><a href="{% url 'about' %}">About Us</a></li>
+                    <li><a href="{% url 'gallery' %}">Gallery</a></li>
+                    <li><a href="{% url 'news' %}">News &amp; Updates</a></li>
+                    <li><a href="{% url 'admissions:apply' %}">Apply Now</a></li>
+                    <li><a href="{% url 'wallet:login' %}">Pay School Fees</a></li>
+                    <li><a href="{% url 'check-result' %}">Check Result</a></li>
+                </ul>
+            </div>
 
-                    <!--Info Block-->
-                    <div class="info-block col-md-4 col-sm-6 col-xs-12">
-                        <div class="inner">
-                            <div class="icon flaticon-pin"></div>
-                            <h6>Address</h6>
-                            <div class="text">{{data.address}}</div>
-                        </div>
-                    </div>
-
-                    <!--Info Block-->
-                    <div class="info-block col-md-4 col-sm-6 col-xs-12">
-                        <div class="inner">
-                            <div class="icon flaticon-technology-1"></div>
-                            <h6>Call Us On</h6>
-                            <div class="text">Front Desk: {{data.phone_number}}</div>
-                        </div>
-                    </div>
-
-                    <!--Info Block-->
-                    <div class="info-block col-md-4 col-sm-6 col-xs-12">
-                        <div class="inner">
-                            <div class="icon flaticon-web"></div>
-                            <h6>Email at</h6>
-                            <div class="text">{{data.email}}</div>
-                        </div>
-                    </div>
-
+            <div>
+                <h4>Latest News</h4>
+                {% for blog in blogs|slice:":3" %}
+                <div class="gi-footer__news-item">
+                    <span class="gi-date">{{blog.posted|date:"M d, Y"}}</span>
+                    <a href="{% url 'news-single' blog.id %}">{{blog.title}}</a>
                 </div>
+                {% endfor %}
             </div>
 
         </div>
 
-        <!--Footer Bottom-->
-        <div class="footer-bottom">
-            <div class="auto-container">
-                <div class="row clearfix">
-                    <div class="column col-md-6 col-sm-12 col-xs-12">
-                        <div class="copyright"><a target="_blank" href="#">Copyright © 2024 GIIA, All rights reserved.</a></div>
-                    </div>
-                </div>
-            </div>
+        <div class="gi-footer__bottom">
+            <div>Copyright &copy; {% now "Y" %} Great Insight Int'l Academy. All rights reserved.</div>
+            <div>{{data.address}}</div>
         </div>
-        <!--End Footer Bottom-->
 
-    </footer>
-</div>
+    </div>
+</footer>

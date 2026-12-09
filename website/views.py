@@ -152,3 +152,7 @@ def contact(request):
 
 def journals(request):
     return render(request, 'website/journals.html')
+
+
+def check_result(request):
+    return render(request, 'website/check-result.html')

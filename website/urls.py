@@ -14,4 +14,5 @@ urlpatterns = [
     path('news/<pk>', views.news_single, name='news-single'),
     path('contact', views.contact, name="website-contact"),
     path('journals', views.journals, name="journals"),
+    path('check-result', views.check_result, name="check-result"),
 ]
