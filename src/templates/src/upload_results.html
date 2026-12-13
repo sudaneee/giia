@@ -91,7 +91,7 @@
     </div>
 </div>
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', function () {
     var sessionSelect = document.getElementById('id_session');
     var termSelect = document.getElementById('id_term');
     var termOptions = Array.prototype.slice.call(termSelect.options);
@@ -112,7 +112,8 @@
     }
 
     sessionSelect.addEventListener('change', applyTermFilter);
+    if (window.jQuery) { jQuery(sessionSelect).on('change', applyTermFilter); }
     applyTermFilter();
-})();
+});
 </script>
 {% endblock content %}

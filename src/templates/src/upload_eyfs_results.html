@@ -98,7 +98,7 @@
     </div>
 </div>
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', function () {
     function wireSessionTermFilter(sessionId, termId) {
         var sessionSelect = document.getElementById(sessionId);
         var termSelect = document.getElementById(termId);
@@ -121,11 +121,12 @@
         }
 
         sessionSelect.addEventListener('change', applyTermFilter);
+    if (window.jQuery) { jQuery(sessionSelect).on('change', applyTermFilter); }
         applyTermFilter();
     }
 
     wireSessionTermFilter('dl_session', 'dl_term');
     wireSessionTermFilter('id_session', 'id_term');
-})();
+});
 </script>
 {% endblock content %}
