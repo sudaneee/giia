@@ -13,7 +13,7 @@
                 <form method="POST" action="{% url 'download_eyfs_template' %}" style="display: inline;">
                     {% csrf_token %}
                     <div class="row">
-                        <div class="col-md-5">
+                        <div class="col-md-4">
                             <select name="class_assigned" class="form-control" required>
                                 <option value="">Select Class for Template</option>
                                 {% for school_class in classes %}
@@ -21,11 +21,19 @@
                                 {% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-5">
-                            <select name="term" class="form-control" required>
+                        <div class="col-md-3">
+                            <select name="dl_session" id="dl_session" class="form-control">
+                                <option value="">Select Session</option>
+                                {% for session in sessions %}
+                                <option value="{{ session.id }}">{{ session.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <select name="term" id="dl_term" class="form-control" required>
                                 <option value="">Select Term</option>
                                 {% for term in terms %}
-                                <option value="{{ term.id }}">{{ term.name }}</option>
+                                <option value="{{ term.id }}" data-session="{{ term.session_id }}">{{ term.name }}</option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -91,27 +99,33 @@
 </div>
 <script>
 (function () {
-    var sessionSelect = document.getElementById('id_session');
-    var termSelect = document.getElementById('id_term');
-    var termOptions = Array.prototype.slice.call(termSelect.options);
+    function wireSessionTermFilter(sessionId, termId) {
+        var sessionSelect = document.getElementById(sessionId);
+        var termSelect = document.getElementById(termId);
+        if (!sessionSelect || !termSelect) return;
+        var termOptions = Array.prototype.slice.call(termSelect.options);
 
-    function applyTermFilter() {
-        var sessionId = sessionSelect.value;
-        var previouslySelected = termSelect.value;
-        var stillValid = false;
+        function applyTermFilter() {
+            var sessionValue = sessionSelect.value;
+            var previouslySelected = termSelect.value;
+            var stillValid = false;
 
-        termOptions.forEach(function (opt) {
-            var matches = !opt.value || !sessionId || opt.dataset.session === sessionId;
-            opt.hidden = !matches;
-            opt.disabled = !matches;
-            if (matches && opt.value === previouslySelected) stillValid = true;
-        });
+            termOptions.forEach(function (opt) {
+                var matches = !opt.value || !sessionValue || opt.dataset.session === sessionValue;
+                opt.hidden = !matches;
+                opt.disabled = !matches;
+                if (matches && opt.value === previouslySelected) stillValid = true;
+            });
 
-        if (!stillValid) termSelect.value = '';
+            if (!stillValid) termSelect.value = '';
+        }
+
+        sessionSelect.addEventListener('change', applyTermFilter);
+        applyTermFilter();
     }
 
-    sessionSelect.addEventListener('change', applyTermFilter);
-    applyTermFilter();
+    wireSessionTermFilter('dl_session', 'dl_term');
+    wireSessionTermFilter('id_session', 'id_term');
 })();
 </script>
 {% endblock content %}
