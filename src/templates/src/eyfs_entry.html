@@ -1,0 +1,119 @@
+{% extends "src/partials/base.html" %}
+{% load eyfs_extras %}
+{% block content %}
+<div class="main-content mt-1">
+    <div class="card">
+        <div class="card-header">
+            <h4>Enter EYFS Assessments (Kindergarten &amp; Reception)</h4>
+        </div>
+        <div class="card-body">
+            <form method="POST">
+                {% csrf_token %}
+                <div class="form-group">
+                    <label>Session</label>
+                    <select name="session" class="form-control select2" required>
+                        <option value="">Select Session</option>
+                        {% for session in sessions %}
+                        <option value="{{ session.id }}" {% if selected_session and selected_session.id == session.id %}selected{% endif %}>{{ session.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Term</label>
+                    <select name="term" class="form-control" required>
+                        <option value="">Select Term</option>
+                        {% for term in terms %}
+                        <option value="{{ term.id }}" {% if selected_term and selected_term.id == term.id %}selected{% endif %}>{{ term.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Class</label>
+                    <select name="class_assigned" class="form-control select2" required>
+                        <option value="">Select Class</option>
+                        {% for school_class in classes %}
+                        <option value="{{ school_class.id }}" {% if selected_class and selected_class.id == school_class.id %}selected{% endif %}>{{ school_class }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group form-check">
+                    <input type="checkbox" class="form-check-input" id="include_inactive" name="include_inactive" {% if include_inactive %}checked{% endif %}>
+                    <label class="form-check-label" for="include_inactive">Include inactive students</label>
+                </div>
+                <button type="submit" class="btn btn-primary">Load Students</button>
+            </form>
+
+            {% if students %}
+            <hr>
+            <p class="text-muted">Key: <strong>E</strong> = Emerging (needs support) &middot; <strong>D</strong> = Developing (with some help) &middot; <strong>S</strong> = Secure (confident and independent)</p>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="session" value="{{ selected_session.id }}">
+                <input type="hidden" name="term" value="{{ selected_term.id }}">
+                <input type="hidden" name="class_assigned" value="{{ selected_class.id }}">
+                {% if include_inactive %}<input type="hidden" name="include_inactive" value="on">{% endif %}
+
+                {% for area, skills in areas %}
+                <h5 class="mt-4">{{ area.name }}</h5>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm table-stripped">
+                        <thead>
+                            <tr>
+                                <th style="min-width:160px;">Student</th>
+                                {% for skill in skills %}
+                                <th style="min-width:140px;">{{ skill.name }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for student in students %}
+                            <tr>
+                                <td>{{ student.first_name }} {{ student.last_name }}</td>
+                                {% for skill in skills %}
+                                {% dict_get ratings student.id skill.id as current_rating %}
+                                <td>
+                                    <select name="rating_{{ student.id }}_{{ skill.id }}" class="form-control form-control-sm">
+                                        <option value="" {% if not current_rating %}selected{% endif %}>-</option>
+                                        <option value="E" {% if current_rating == "E" %}selected{% endif %}>E</option>
+                                        <option value="D" {% if current_rating == "D" %}selected{% endif %}>D</option>
+                                        <option value="S" {% if current_rating == "S" %}selected{% endif %}>S</option>
+                                    </select>
+                                </td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endfor %}
+
+                <h5 class="mt-4">General Comments</h5>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm">
+                        <thead>
+                            <tr>
+                                <th style="min-width:160px;">Student</th>
+                                <th>Teacher's Comment</th>
+                                <th>Next Steps at Home</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for student in students %}
+                            {% dict_get comments student.id as student_comment %}
+                            <tr>
+                                <td>{{ student.first_name }} {{ student.last_name }}</td>
+                                <td><textarea name="comment_{{ student.id }}" class="form-control" rows="2">{{ student_comment.teacher_comment }}</textarea></td>
+                                <td><textarea name="next_steps_{{ student.id }}" class="form-control" rows="2">{{ student_comment.next_steps_at_home }}</textarea></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <button type="submit" name="save_results" class="btn btn-success">Save Assessments</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock content %}

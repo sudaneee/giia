@@ -32,6 +32,11 @@ DEBUG = True
 
 ALLOWED_HOSTS = ['*']
 
+# The on-site EYFS assessment entry form posts one field per student per
+# skill (a large KG/Reception class x the full skill checklist can exceed
+# Django's default 1000-field cap), so this is raised to allow it.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 20000
+
 
 # Application definition
 

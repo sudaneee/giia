@@ -2081,6 +2081,25 @@ def _active_roster(queryset, include_inactive):
     return queryset if include_inactive else queryset.filter(status='active')
 
 
+def _eyfs_classes_qs():
+    """KG/Reception classes only - these use the EYFS skills checklist instead of the CA/Exam Result model."""
+    return SchoolClass.objects.filter(section__name__in=['KINDERGARTEN', 'RECEPTION']).order_by('name', 'arm')
+
+
+def _term_number(term):
+    """Map a Term's name to the 1/2/3 used to tag EYFSSkill rows, regardless of
+    whether this session names terms "First Term"/"Second Term"/"Third Term"
+    or the legacy "1"/"2"/"3"."""
+    name = (term.name or '').strip().lower()
+    if name.startswith('first') or name == '1':
+        return 1
+    if name.startswith('second') or name == '2':
+        return 2
+    if name.startswith('third') or name == '3':
+        return 3
+    return None
+
+
 @login_required(login_url='login')
 def result_entry(request):
     subjects = Subject.objects.all()
@@ -4166,6 +4185,486 @@ def delete_result_tahfeez(request):
         'students': students,
     })
 
+
+# ============================================================
+# EYFS (Kindergarten & Reception) assessments
+# ============================================================
+
+@login_required(login_url='login')
+def select_class_for_eyfs(request):
+    classes = _eyfs_classes_qs()
+    sessions = Session.objects.all()
+    terms = Term.objects.all()
+
+    if request.method == 'POST':
+        session_id = request.POST.get('session')
+        term_id = request.POST.get('term')
+        class_id = request.POST.get('class_assigned')
+
+        if session_id and term_id and class_id:
+            url = reverse('display_class_eyfs_results', args=[session_id, term_id, class_id])
+            if request.POST.get('include_inactive') == 'on':
+                url += '?include_inactive=1'
+            return redirect(url)
+
+    return render(request, 'src/select_class_for_eyfs.html', {
+        'classes': classes,
+        'sessions': sessions,
+        'terms': terms,
+    })
+
+
+@login_required(login_url='login')
+def eyfs_entry(request):
+    classes = _eyfs_classes_qs()
+    sessions = Session.objects.all()
+    terms = Term.objects.all()
+
+    context = {
+        'classes': classes,
+        'sessions': sessions,
+        'terms': terms,
+    }
+
+    if request.method == 'POST':
+        session_id = request.POST.get('session')
+        term_id = request.POST.get('term')
+        class_id = request.POST.get('class_assigned')
+        include_inactive = request.POST.get('include_inactive') == 'on'
+
+        if session_id and term_id and class_id:
+            session = get_object_or_404(Session, pk=session_id)
+            term = get_object_or_404(Term, pk=term_id)
+            school_class = get_object_or_404(SchoolClass, pk=class_id)
+            term_number = _term_number(term)
+
+            students = _active_roster(Student.objects.filter(enrolled_class=school_class), include_inactive)
+            skills_qs = list(
+                EYFSSkill.objects.filter(term_number=term_number)
+                .select_related('area')
+                .order_by('area__order', 'order')
+            )
+
+            if 'save_results' in request.POST:
+                for student in students:
+                    for skill in skills_qs:
+                        rating = request.POST.get(f'rating_{student.id}_{skill.id}', '').strip().upper()
+                        if rating in ('E', 'D', 'S'):
+                            EYFSAssessment.objects.update_or_create(
+                                student=student, skill=skill, session=session, term=term,
+                                defaults={'rating': rating, 'class_assigned': school_class},
+                            )
+                    comment = request.POST.get(f'comment_{student.id}', '')
+                    next_steps = request.POST.get(f'next_steps_{student.id}', '')
+                    EYFSReportComment.objects.update_or_create(
+                        student=student, session=session, term=term,
+                        defaults={
+                            'teacher_comment': comment,
+                            'next_steps_at_home': next_steps,
+                            'class_assigned': school_class,
+                        },
+                    )
+                messages.success(request, "EYFS assessments saved.")
+
+            areas = {}
+            for skill in skills_qs:
+                areas.setdefault(skill.area, []).append(skill)
+            areas = sorted(areas.items(), key=lambda pair: pair[0].order)
+
+            ratings = {
+                (sid, skid): rating
+                for sid, skid, rating in EYFSAssessment.objects.filter(
+                    session=session, term=term, class_assigned=school_class
+                ).values_list('student_id', 'skill_id', 'rating')
+            }
+            comments = {
+                c.student_id: c
+                for c in EYFSReportComment.objects.filter(session=session, term=term, class_assigned=school_class)
+            }
+
+            context.update({
+                'students': students,
+                'areas': areas,
+                'ratings': ratings,
+                'comments': comments,
+                'selected_session': session,
+                'selected_term': term,
+                'selected_class': school_class,
+                'include_inactive': include_inactive,
+            })
+
+    return render(request, 'src/eyfs_entry.html', context)
+
+
+@login_required(login_url='login')
+def download_eyfs_template(request):
+    """Download an Excel template for a class/term with one E/D/S dropdown column per skill."""
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from openpyxl.utils import get_column_letter
+
+    if request.method != 'POST':
+        messages.error(request, "Please select a class and term from the upload page first.")
+        return redirect('upload_eyfs_results')
+
+    class_id = request.POST.get('class_assigned')
+    term_id = request.POST.get('term')
+    include_inactive = request.POST.get('include_inactive') == 'on'
+
+    if not (class_id and term_id):
+        messages.error(request, "Please select a class and term first.")
+        return redirect('upload_eyfs_results')
+
+    school_class = get_object_or_404(SchoolClass, pk=class_id)
+    term = get_object_or_404(Term, pk=term_id)
+    term_number = _term_number(term)
+
+    students = _active_roster(
+        Student.objects.filter(enrolled_class=school_class).order_by('first_name', 'last_name'),
+        include_inactive,
+    )
+    if not students.exists():
+        messages.warning(request, f"No students found in {school_class.name}. Please add students first.")
+        return redirect('upload_eyfs_results')
+
+    skills = list(
+        EYFSSkill.objects.filter(term_number=term_number).select_related('area').order_by('area__order', 'order')
+    )
+    if not skills:
+        messages.error(request, f"No EYFS skills are set up yet for {term.name}.")
+        return redirect('upload_eyfs_results')
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = f"{school_class.name}_EYFS"[:31]
+
+    header_font = Font(bold=True, color="FFFFFF", size=10)
+    header_fill = PatternFill(start_color="7A1F33", end_color="7A1F33", fill_type="solid")
+    header_alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    thin_border = Border(
+        left=Side(style='thin'), right=Side(style='thin'),
+        top=Side(style='thin'), bottom=Side(style='thin'),
+    )
+
+    base_headers = ["Student ID", "First Name", "Last Name"]
+    skill_headers = [skill.name for skill in skills]
+    tail_headers = ["Teacher's Comment", "Next Steps at Home"]
+    headers = base_headers + skill_headers + tail_headers
+
+    for col_idx, header in enumerate(headers, start=1):
+        cell = ws.cell(row=1, column=col_idx, value=header)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = header_alignment
+        cell.border = thin_border
+        if len(base_headers) < col_idx <= len(base_headers) + len(skill_headers):
+            skill = skills[col_idx - len(base_headers) - 1]
+            cell.comment = Comment(f"{skill.area.name} - enter E, D or S", "System")
+
+    for row_idx, student in enumerate(students, start=2):
+        ws.cell(row=row_idx, column=1, value=student.id).border = thin_border
+        ws.cell(row=row_idx, column=2, value=student.first_name).border = thin_border
+        ws.cell(row=row_idx, column=3, value=student.last_name).border = thin_border
+        for col_idx in range(4, len(headers) + 1):
+            cell = ws.cell(row=row_idx, column=col_idx, value="")
+            cell.border = thin_border
+            cell.alignment = Alignment(horizontal="center")
+
+    first_skill_col = len(base_headers) + 1
+    last_skill_col = len(base_headers) + len(skill_headers)
+    last_row = len(students) + 1
+
+    dv = DataValidation(type="list", formula1='"E,D,S"', allow_blank=True, showErrorMessage=True)
+    dv.error = "Please enter E, D or S"
+    dv.errorTitle = "Invalid rating"
+    ws.add_data_validation(dv)
+    for col_idx in range(first_skill_col, last_skill_col + 1):
+        col_letter = get_column_letter(col_idx)
+        dv.add(f"{col_letter}2:{col_letter}{last_row}")
+
+    ws.column_dimensions['A'].width = 12
+    ws.column_dimensions['B'].width = 18
+    ws.column_dimensions['C'].width = 18
+    for col_idx in range(first_skill_col, last_skill_col + 1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = 16
+    ws.column_dimensions[get_column_letter(last_skill_col + 1)].width = 32
+    ws.column_dimensions[get_column_letter(last_skill_col + 2)].width = 32
+    ws.freeze_panes = 'D2'
+
+    instructions_sheet = wb.create_sheet("Instructions")
+    instructions = [
+        ["INSTRUCTIONS FOR UPLOADING EYFS ASSESSMENTS"],
+        [""],
+        ["1. DO NOT modify the Student ID, First Name, or Last Name columns"],
+        ["2. DO NOT rename, remove or reorder the skill column headers"],
+        ["3. For each skill, enter one of:"],
+        ["   E = Emerging (needs support)"],
+        ["   D = Developing (with some help)"],
+        ["   S = Secure (confident and independent)"],
+        ["4. Leave a cell empty if that skill hasn't been assessed yet"],
+        ["5. Teacher's Comment / Next Steps at Home are free text, one per student"],
+        ["6. Save the file before uploading"],
+        [""],
+        ["Class:", school_class.name],
+        ["Term:", term.name],
+        ["Number of Students:", len(students)],
+    ]
+    for row_idx, row_data in enumerate(instructions, start=1):
+        for col_idx, value in enumerate(row_data, start=1):
+            cell = instructions_sheet.cell(row=row_idx, column=col_idx, value=value)
+            if row_idx == 1:
+                cell.font = Font(bold=True, size=14)
+    instructions_sheet.column_dimensions['A'].width = 55
+    instructions_sheet.column_dimensions['B'].width = 20
+
+    response = HttpResponse(
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = f'attachment; filename="{school_class.name}_EYFS_{term.name}_template.xlsx"'
+    wb.save(response)
+    return response
+
+
+@login_required(login_url='login')
+def upload_eyfs_results(request):
+    classes = _eyfs_classes_qs()
+    sessions = Session.objects.all()
+    terms = Term.objects.all()
+
+    if request.method == 'POST' and request.FILES.get('excel_file'):
+        session_id = request.POST.get('session')
+        term_id = request.POST.get('term')
+        class_id = request.POST.get('class_assigned')
+        include_inactive = request.POST.get('include_inactive') == 'on'
+        excel_file = request.FILES.get('excel_file')
+
+        if not (session_id and term_id and class_id):
+            messages.error(request, "Please select session, term and class.")
+            return redirect('upload_eyfs_results')
+
+        session = get_object_or_404(Session, pk=session_id)
+        term = get_object_or_404(Term, pk=term_id)
+        school_class = get_object_or_404(SchoolClass, pk=class_id)
+        term_number = _term_number(term)
+
+        skills_by_name = {
+            skill.name: skill for skill in EYFSSkill.objects.filter(term_number=term_number)
+        }
+
+        workbook = openpyxl.load_workbook(excel_file)
+        worksheet = workbook.active
+
+        header_row = next(worksheet.iter_rows(min_row=1, max_row=1, values_only=True))
+        comment_col = next_steps_col = None
+        skill_cols = {}
+        for idx, header in enumerate(header_row):
+            if header in skills_by_name:
+                skill_cols[idx] = skills_by_name[header]
+            elif header == "Teacher's Comment":
+                comment_col = idx
+            elif header == "Next Steps at Home":
+                next_steps_col = idx
+
+        saved = 0
+        for row in worksheet.iter_rows(min_row=2, values_only=True):
+            student_id = row[0]
+            if not student_id:
+                continue
+            try:
+                student = Student.objects.get(id=student_id, enrolled_class=school_class)
+            except Student.DoesNotExist:
+                messages.error(request, f"Student with ID {student_id} not found in {school_class}.")
+                continue
+
+            if not include_inactive and student.status != 'active':
+                messages.warning(request, f"Skipped {student.first_name} {student.last_name} - inactive.")
+                continue
+
+            for idx, skill in skill_cols.items():
+                value = row[idx] if idx < len(row) else None
+                if value is None or str(value).strip() == '':
+                    continue
+                rating = str(value).strip().upper()
+                if rating in ('E', 'D', 'S'):
+                    EYFSAssessment.objects.update_or_create(
+                        student=student, skill=skill, session=session, term=term,
+                        defaults={'rating': rating, 'class_assigned': school_class},
+                    )
+
+            comment = str(row[comment_col]).strip() if comment_col is not None and row[comment_col] else ''
+            next_steps = str(row[next_steps_col]).strip() if next_steps_col is not None and row[next_steps_col] else ''
+            if comment or next_steps:
+                EYFSReportComment.objects.update_or_create(
+                    student=student, session=session, term=term,
+                    defaults={
+                        'teacher_comment': comment,
+                        'next_steps_at_home': next_steps,
+                        'class_assigned': school_class,
+                    },
+                )
+            saved += 1
+
+        messages.success(request, f"EYFS assessments uploaded for {saved} student(s).")
+        return redirect('upload_eyfs_results')
+
+    return render(request, 'src/upload_eyfs_results.html', {
+        'classes': classes,
+        'sessions': sessions,
+        'terms': terms,
+    })
+
+
+def _build_eyfs_results_data(session, term, school_class, students):
+    term_number = _term_number(term)
+    skills_qs = (
+        EYFSSkill.objects.filter(term_number=term_number)
+        .select_related('area')
+        .order_by('area__order', 'order')
+    )
+
+    areas = {}
+    for skill in skills_qs:
+        areas.setdefault(skill.area, []).append(skill)
+    areas = sorted(areas.items(), key=lambda pair: pair[0].order)
+
+    results_data = []
+    for student in students:
+        ratings = {
+            a.skill_id: a.rating
+            for a in EYFSAssessment.objects.filter(
+                student=student, session=session, term=term, class_assigned=school_class
+            )
+        }
+        area_rows = [
+            {
+                'area': area,
+                'rows': [{'skill': skill, 'rating': ratings.get(skill.id, '')} for skill in skills],
+            }
+            for area, skills in areas
+        ]
+
+        comment = EYFSReportComment.objects.filter(
+            student=student, session=session, term=term, class_assigned=school_class
+        ).first()
+
+        results_data.append({
+            'student': student,
+            'area_rows': area_rows,
+            'teacher_comment': comment.teacher_comment if comment else '',
+            'next_steps_at_home': comment.next_steps_at_home if comment else '',
+        })
+    return results_data
+
+
+@login_required(login_url='login')
+def display_class_eyfs_results(request, session_id, term_id, class_id):
+    session = get_object_or_404(Session, pk=session_id)
+    term = get_object_or_404(Term, pk=term_id)
+    school_class = get_object_or_404(SchoolClass, pk=class_id)
+    school_config = SchoolConfig.objects.last()
+
+    include_inactive = request.GET.get('include_inactive') == '1'
+    students = _active_roster(Student.objects.filter(enrolled_class=school_class), include_inactive)
+    total_students = students.count()
+
+    results_data = _build_eyfs_results_data(session, term, school_class, students)
+
+    header_image_url = None
+    signature_image_url = None
+    if school_config and school_config.header_image:
+        header_image_url = request.build_absolute_uri(school_config.header_image.url)
+    if school_config and school_config.signature_image:
+        signature_image_url = request.build_absolute_uri(school_config.signature_image.url)
+
+    return render(request, 'src/display_class_eyfs_results.html', {
+        'session': session,
+        'term': term,
+        'school_class': school_class,
+        'results_data': results_data,
+        'school_config': school_config,
+        'total_students': total_students,
+        'header_image_url': header_image_url,
+        'signature_image_url': signature_image_url,
+        'include_inactive': include_inactive,
+    })
+
+
+@login_required(login_url='login')
+def download_single_eyfs_pdf(request, student_id, session_id, term_id, class_id):
+    student = get_object_or_404(Student, pk=student_id)
+    session = get_object_or_404(Session, pk=session_id)
+    term = get_object_or_404(Term, pk=term_id)
+    school_class = get_object_or_404(SchoolClass, pk=class_id)
+    school_config = SchoolConfig.objects.last()
+
+    results_data = _build_eyfs_results_data(session, term, school_class, [student])
+
+    header_image_url = None
+    signature_image_url = None
+    if school_config and school_config.header_image:
+        header_image_url = f"file://{school_config.header_image.path}"
+    if school_config and school_config.signature_image:
+        signature_image_url = f"file://{school_config.signature_image.path}"
+
+    html_string = render_to_string('src/display_class_eyfs_results.html', {
+        'session': session,
+        'term': term,
+        'school_class': school_class,
+        'results_data': results_data,
+        'school_config': school_config,
+        'total_students': Student.objects.filter(enrolled_class=school_class).count(),
+        'header_image_url': header_image_url,
+        'signature_image_url': signature_image_url,
+    })
+
+    pdf = HTML(string=html_string, base_url=request.build_absolute_uri('/')).write_pdf()
+    response = HttpResponse(pdf, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{student.first_name}_{student.last_name}_EYFS.pdf"'
+    return response
+
+
+@login_required(login_url='login')
+def download_all_eyfs_pdf(request, session_id, term_id, class_id):
+    session = get_object_or_404(Session, pk=session_id)
+    term = get_object_or_404(Term, pk=term_id)
+    school_class = get_object_or_404(SchoolClass, pk=class_id)
+    school_config = SchoolConfig.objects.last()
+
+    include_inactive = request.GET.get('include_inactive') == '1'
+    students = _active_roster(Student.objects.filter(enrolled_class=school_class), include_inactive)
+
+    header_image_url = None
+    signature_image_url = None
+    if school_config and school_config.header_image:
+        header_image_url = f"file://{school_config.header_image.path}"
+    if school_config and school_config.signature_image:
+        signature_image_url = f"file://{school_config.signature_image.path}"
+
+    zip_buffer = BytesIO()
+    with zipfile.ZipFile(zip_buffer, 'w') as zip_file:
+        for student in students:
+            results_data = _build_eyfs_results_data(session, term, school_class, [student])
+            html_string = render_to_string(
+                'src/display_class_eyfs_results.html',
+                {
+                    'session': session,
+                    'term': term,
+                    'school_class': school_class,
+                    'results_data': results_data,
+                    'school_config': school_config,
+                    'total_students': students.count(),
+                    'header_image_url': header_image_url,
+                    'signature_image_url': signature_image_url,
+                },
+                request=request,
+            )
+            pdf = HTML(string=html_string, base_url=request.build_absolute_uri('/')).write_pdf()
+            filename = f"{student.first_name}_{student.last_name}_{student.admission_number}_EYFS.pdf"
+            zip_file.writestr(filename, pdf)
+
+    zip_buffer.seek(0)
+    response = HttpResponse(zip_buffer, content_type='application/zip')
+    response['Content-Disposition'] = 'attachment; filename="all_eyfs_results.zip"'
+    return response
 
 
 # Mid term

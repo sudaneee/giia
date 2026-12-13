@@ -64,6 +64,41 @@ class ResultAdmin(admin.ModelAdmin):
     search_fields = ('student__first_name', 'student__last_name', 'subject__name', 'session__name', 'term__name')
     list_filter = ('class_assigned', 'session', 'term')
 
+
+class EYFSSkillInline(admin.TabularInline):
+    model = EYFSSkill
+    extra = 1
+    fields = ('name', 'term_number', 'order')
+    ordering = ('term_number', 'order')
+
+
+@admin.register(EYFSSkillArea)
+class EYFSSkillAreaAdmin(admin.ModelAdmin):
+    list_display = ('name', 'order')
+    ordering = ('order',)
+    inlines = [EYFSSkillInline]
+
+
+@admin.register(EYFSSkill)
+class EYFSSkillAdmin(admin.ModelAdmin):
+    list_display = ('name', 'area', 'term_number', 'order')
+    list_filter = ('area', 'term_number')
+    search_fields = ('name',)
+
+
+@admin.register(EYFSAssessment)
+class EYFSAssessmentAdmin(admin.ModelAdmin):
+    list_display = ('student', 'skill', 'rating', 'class_assigned', 'session', 'term')
+    list_filter = ('class_assigned', 'session', 'term', 'rating')
+    search_fields = ('student__first_name', 'student__last_name')
+
+
+@admin.register(EYFSReportComment)
+class EYFSReportCommentAdmin(admin.ModelAdmin):
+    list_display = ('student', 'class_assigned', 'session', 'term')
+    list_filter = ('class_assigned', 'session', 'term')
+    search_fields = ('student__first_name', 'student__last_name')
+
 @admin.register(Department)
 class DepartmentAdmin(admin.ModelAdmin):
     list_display = ('name',)

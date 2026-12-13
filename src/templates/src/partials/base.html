@@ -214,7 +214,18 @@
                     <li><a class="nav-link" href="{% url 'select_class_for_result_tahfeez' %}">View Result</a></li>
                     <li><a class="nav-link" href="{% url 'delete_result_tahfeez' %}">Delete Result</a></li>
 
-                   
+                   </ul>
+                </li>
+
+                <!-- EYFS Results Section -->
+                <li class="dropdown">
+                  <a href="#" class="menu-toggle nav-link has-dropdown"><i data-feather="clipboard"></i><span>EYFS Results</span></a>
+                  <ul class="dropdown-menu">
+                    <li><a class="nav-link" href="{% url 'eyfs_entry' %}">Enter Assessments (On-site)</a></li>
+                    <li><a class="nav-link" href="{% url 'upload_eyfs_results' %}">Upload Via Excel</a></li>
+                    <li><a class="nav-link" href="{% url 'select_class_for_eyfs' %}">View EYFS Reports</a></li>
+
+
                   </ul>
                 </li>
                 

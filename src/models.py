@@ -680,6 +680,74 @@ class MidTermResult(models.Model):
         return f"Mid Term Score {self.student} - {self.class_assigned} ({self.term.name} {self.session.name} {self.subject.name})"
 
 
+# EYFS (Kindergarten & Reception) assessment - a skills checklist rated
+# Emerging/Developing/Secure, replacing the CA/Exam Result model for these
+# two sections only. Skills are tagged by term_number (1/2/3) rather than a
+# specific Term FK so the same curriculum applies across sessions, and new
+# terms' skill lists can be added later via the admin without a code change.
+class EYFSSkillArea(models.Model):
+    name = models.CharField(max_length=100)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['order', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class EYFSSkill(models.Model):
+    TERM_CHOICES = [(1, 'First Term'), (2, 'Second Term'), (3, 'Third Term')]
+
+    area = models.ForeignKey(EYFSSkillArea, on_delete=models.CASCADE, related_name='skills')
+    name = models.CharField(max_length=200)
+    term_number = models.PositiveSmallIntegerField(choices=TERM_CHOICES)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['area__order', 'order']
+        unique_together = ('area', 'name', 'term_number')
+
+    def __str__(self):
+        return f"{self.area.name}: {self.name} (Term {self.term_number})"
+
+
+class EYFSAssessment(models.Model):
+    RATING_CHOICES = [
+        ('E', 'Emerging'),
+        ('D', 'Developing'),
+        ('S', 'Secure'),
+    ]
+
+    student = models.ForeignKey('Student', on_delete=models.CASCADE)
+    skill = models.ForeignKey('EYFSSkill', on_delete=models.CASCADE)
+    class_assigned = models.ForeignKey('SchoolClass', on_delete=models.CASCADE)
+    session = models.ForeignKey('Session', on_delete=models.CASCADE)
+    term = models.ForeignKey('Term', on_delete=models.CASCADE)
+    rating = models.CharField(max_length=1, choices=RATING_CHOICES)
+
+    class Meta:
+        unique_together = ('student', 'skill', 'session', 'term')
+
+    def __str__(self):
+        return f"{self.student} - {self.skill} ({self.rating})"
+
+
+class EYFSReportComment(models.Model):
+    student = models.ForeignKey('Student', on_delete=models.CASCADE)
+    class_assigned = models.ForeignKey('SchoolClass', on_delete=models.CASCADE)
+    session = models.ForeignKey('Session', on_delete=models.CASCADE)
+    term = models.ForeignKey('Term', on_delete=models.CASCADE)
+    teacher_comment = models.TextField(blank=True, default='')
+    next_steps_at_home = models.TextField(blank=True, default='')
+
+    class Meta:
+        unique_together = ('student', 'session', 'term')
+
+    def __str__(self):
+        return f"EYFS comment - {self.student} ({self.term.name} {self.session.name})"
+
+
 
 # Payment Model
 

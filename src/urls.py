@@ -128,7 +128,16 @@ urlpatterns = [
     # Delete Result Tahfeez
     path('delete-results-tahfeez/', views.delete_result_tahfeez, name='delete_result_tahfeez'),
 
-    # Result Summary 
+    # EYFS (Kindergarten & Reception) Assessments
+    path('eyfs/entry/', views.eyfs_entry, name='eyfs_entry'),
+    path('eyfs/download-template/', views.download_eyfs_template, name='download_eyfs_template'),
+    path('eyfs/upload/', views.upload_eyfs_results, name='upload_eyfs_results'),
+    path('eyfs/view_class/', views.select_class_for_eyfs, name='select_class_for_eyfs'),
+    path('eyfs/view_class/results/<int:session_id>/<int:term_id>/<int:class_id>/', views.display_class_eyfs_results, name='display_class_eyfs_results'),
+    path('eyfs/download-all/<int:session_id>/<int:term_id>/<int:class_id>/', views.download_all_eyfs_pdf, name='download_all_eyfs_pdf'),
+    path('eyfs/download/<int:student_id>/<int:session_id>/<int:term_id>/<int:class_id>/', views.download_single_eyfs_pdf, name='download_single_eyfs_pdf'),
+
+    # Result Summary
     path('results/view_class/summary', views.select_class_for_result_summary, name='select_class_for_result_summary'),
     path('results/view_class/results/summary/<int:session_id>/<int:term_id>/<int:class_id>/', views.display_class_results_summary, name='display_class_results_summary'),
     path('export-results/<int:school_class_id>/<int:term_id>/<int:session_id>/', views.export_results_to_excel, name='export_results'),
