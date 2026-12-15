@@ -74,7 +74,8 @@ class EYFSSkillInline(admin.TabularInline):
 
 @admin.register(EYFSSkillArea)
 class EYFSSkillAreaAdmin(admin.ModelAdmin):
-    list_display = ('name', 'order')
+    list_display = ('name', 'level', 'order')
+    list_filter = ('level',)
     ordering = ('order',)
     inlines = [EYFSSkillInline]
 

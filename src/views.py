@@ -2100,6 +2100,18 @@ def _term_number(term):
     return None
 
 
+def _eyfs_level_for_class(school_class):
+    """KINDERGARTEN or RECEPTION, so each level can have its own EYFSSkillArea curriculum."""
+    return (school_class.section.name or '').strip().upper()
+
+
+def _eyfs_skills_for(term_number, school_class):
+    level = _eyfs_level_for_class(school_class)
+    return EYFSSkill.objects.filter(
+        term_number=term_number, area__level__in=[level, 'BOTH']
+    )
+
+
 @login_required(login_url='login')
 def result_entry(request):
     subjects = Subject.objects.all()
@@ -4240,7 +4252,7 @@ def eyfs_entry(request):
 
             students = _active_roster(Student.objects.filter(enrolled_class=school_class), include_inactive)
             skills_qs = list(
-                EYFSSkill.objects.filter(term_number=term_number)
+                _eyfs_skills_for(term_number, school_class)
                 .select_related('area')
                 .order_by('area__order', 'order')
             )
@@ -4327,7 +4339,7 @@ def download_eyfs_template(request):
         return redirect('upload_eyfs_results')
 
     skills = list(
-        EYFSSkill.objects.filter(term_number=term_number).select_related('area').order_by('area__order', 'order')
+        _eyfs_skills_for(term_number, school_class).select_related('area').order_by('area__order', 'order')
     )
     if not skills:
         messages.error(request, f"No EYFS skills are set up yet for {term.name}.")
@@ -4447,7 +4459,7 @@ def upload_eyfs_results(request):
         term_number = _term_number(term)
 
         skills_by_name = {
-            skill.name: skill for skill in EYFSSkill.objects.filter(term_number=term_number)
+            skill.name: skill for skill in _eyfs_skills_for(term_number, school_class)
         }
 
         workbook = openpyxl.load_workbook(excel_file)
@@ -4516,7 +4528,7 @@ def upload_eyfs_results(request):
 def _build_eyfs_results_data(session, term, school_class, students):
     term_number = _term_number(term)
     skills_qs = (
-        EYFSSkill.objects.filter(term_number=term_number)
+        _eyfs_skills_for(term_number, school_class)
         .select_related('area')
         .order_by('area__order', 'order')
     )

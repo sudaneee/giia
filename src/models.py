@@ -686,8 +686,15 @@ class MidTermResult(models.Model):
 # specific Term FK so the same curriculum applies across sessions, and new
 # terms' skill lists can be added later via the admin without a code change.
 class EYFSSkillArea(models.Model):
+    LEVEL_CHOICES = [
+        ('KINDERGARTEN', 'Kindergarten'),
+        ('RECEPTION', 'Reception'),
+        ('BOTH', 'Both'),
+    ]
+
     name = models.CharField(max_length=100)
     order = models.PositiveIntegerField(default=0)
+    level = models.CharField(max_length=20, choices=LEVEL_CHOICES, default='BOTH')
 
     class Meta:
         ordering = ['order', 'name']
