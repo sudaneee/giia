@@ -15,4 +15,7 @@ urlpatterns = [
     path('contact', views.contact, name="website-contact"),
     path('journals', views.journals, name="journals"),
     path('check-result', views.check_result, name="check-result"),
+    # Short shareable link for the parent Android app (newsletters, WhatsApp).
+    path('downloadapk', views.download_app, name='download-app'),
+    path('downloadapk/', views.download_app),
 ]

@@ -44,10 +44,10 @@
 
     <!-- Parent app download. The APK is NOT in git (too big) - it lives on
          the server at /var/www/giia/media/app/GIIA-Wallet.apk, served by
-         nginx with the Android package MIME type. To publish a new version,
-         overwrite that file and bump BOTH the ?v= in the link and the
-         version/size text below - the site is behind Cloudflare, which caches
-         by full URL, so without a new ?v= visitors keep getting the old APK. -->
+         nginx with the Android package MIME type. The button goes through
+         /downloadapk; to publish a new version, overwrite that file, bump
+         APP_APK_URL's ?v= in website/views.py, and update the version/size
+         text below. -->
     <style>
         .gi-app-band { background: linear-gradient(135deg, var(--gi-maroon-dark) 0%, var(--gi-maroon) 100%); color: #fff; padding: 44px 0; }
         .gi-app-band__grid { display: flex; align-items: center; gap: 32px; flex-wrap: wrap; justify-content: space-between; }
@@ -81,7 +81,7 @@
                     </ol>
                 </div>
                 <div class="gi-app-band__cta">
-                    <a href="/media/app/GIIA-Wallet.apk?v=1.0.0" download="GIIA-Wallet.apk" class="gi-app-download">
+                    <a href="{% url 'download-app' %}" class="gi-app-download">
                         <span class="fa fa-android" aria-hidden="true"></span>
                         <span class="gi-app-download__label">
                             <small>Download for</small>

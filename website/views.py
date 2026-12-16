@@ -12,6 +12,18 @@ from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from .models import Staff
 
 
+# The ONE place to bump when a new parent-app APK is uploaded to the server
+# (/var/www/giia/media/app/GIIA-Wallet.apk). The ?v= must change on every
+# new APK: the site is behind Cloudflare, which caches the file by full URL.
+# giia.com.ng/downloadapk (for newsletters/WhatsApp) and the homepage button
+# both go through download_app below, so nothing else needs editing.
+APP_APK_URL = '/media/app/GIIA-Wallet.apk?v=1.0.0'
+
+
+def download_app(request):
+    # Temporary (302) redirect on purpose: a permanent one would be cached
+    # by browsers and keep pointing at an old ?v= after an update.
+    return redirect(APP_APK_URL)
 
 
 def is_staff(user):
