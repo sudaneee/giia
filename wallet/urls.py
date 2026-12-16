@@ -10,6 +10,7 @@ urlpatterns = [
     path('logout/', views.parent_logout, name='logout'),
     path('password-reset/', views.password_reset_request, name='password_reset_request'),
     path('password-reset/<uidb64>/<token>/', views.password_reset_confirm, name='password_reset_confirm'),
+    path('account/delete/', views.delete_account, name='delete_account'),
     path('dashboard/', views.dashboard, name='dashboard'),
     path('children/', views.children_list, name='children_list'),
     path('children/add/', views.add_child, name='add_child'),

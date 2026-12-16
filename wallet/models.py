@@ -13,8 +13,14 @@ class ParentAccount(models.Model):
     )
     phone_number = models.CharField(max_length=20)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Set when the parent deletes their account (see
+    # services/account_service.py) - the row itself is kept, anonymized,
+    # because the wallet ledger and fee payments still reference it.
+    deleted_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
+        if self.deleted_at:
+            return f'Deleted parent #{self.pk}'
         full_name = self.user.get_full_name()
         return full_name or self.user.email or self.user.username
 

@@ -1,0 +1,49 @@
+{% extends 'wallet/base.html' %}
+{% load humanize %}
+{% block title %}Delete Account{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col-12 col-sm-8 offset-sm-2 col-md-6 offset-md-3">
+    <div class="card">
+      <div class="card-header text-center" style="background: var(--danger);">
+        <i class="bi bi-exclamation-triangle-fill" style="font-size:1.4rem;"></i>
+        <h5 class="mb-0 mt-1">Delete Your Account</h5>
+      </div>
+      <div class="card-body">
+        <p class="small mb-2"><strong>This cannot be undone.</strong> Deleting your account will:</p>
+        <ul class="small text-muted pl-3">
+          <li>Permanently remove your name, email and phone number</li>
+          <li>Unlink all your children from this account</li>
+          <li>Close your wallet and sign you out on every device</li>
+        </ul>
+        <p class="small text-muted">
+          Records of fees already paid are kept by the school for its accounts,
+          but they will no longer be linked to your name.
+        </p>
+
+        {% if wallet.balance > 0 %}
+          <div class="alert alert-warning small">
+            Your wallet still has <strong>₦{{ wallet.balance|floatformat:2|intcomma }}</strong>.
+            Please use it to pay fees or contact the school for a refund before deleting your account.
+          </div>
+        {% endif %}
+
+        {% if error %}<div class="alert alert-danger small">{{ error }}</div>{% endif %}
+
+        <form method="POST" novalidate>
+          {% csrf_token %}
+          <div class="form-group">
+            <label class="small text-muted" for="id_password">Enter your password to confirm</label>
+            <input type="password" name="password" id="id_password" class="form-control" required autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn btn-danger btn-block"
+                  onclick="return confirm('Permanently delete your account?');">
+            <i class="bi bi-trash3 mr-1"></i>Delete My Account
+          </button>
+        </form>
+        <p class="text-center mt-3 mb-0"><a href="{% url 'wallet:dashboard' %}">Cancel</a></p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -23,6 +23,7 @@ from .decorators import parent_required
 from .forms import AddChildForm, ParentPasswordResetRequestForm, ParentRegistrationForm, ParentSetPasswordForm
 from .models import ParentAccount, ParentStudentLink, WalletFundingRequest, WalletPayment
 from .services import fee_service, paystack_service, wallet_service, zainpay_service
+from .services.account_service import AccountDeletionBlocked, delete_parent_account
 from .services.exceptions import (
     InsufficientFundsError,
     WalletInactiveError,
@@ -176,6 +177,33 @@ def password_reset_confirm(request, uidb64, token):
         form = ParentSetPasswordForm()
 
     return render(request, 'wallet/password_reset_confirm.html', {'valid_link': True, 'form': form})
+
+
+@parent_required
+def delete_account(request):
+    """
+    Web version of the in-app delete. Also the public "delete your account"
+    URL that Google Play requires in the store listing - anyone following it
+    is sent through the normal parent login first by @parent_required.
+    """
+    error = None
+    if request.method == 'POST':
+        if not request.user.check_password(request.POST.get('password', '')):
+            error = 'Incorrect password.'
+        else:
+            try:
+                delete_parent_account(request.user)
+            except AccountDeletionBlocked as e:
+                error = str(e)
+            else:
+                logout(request)
+                messages.success(request, 'Your account has been deleted.')
+                return redirect('wallet:login')
+
+    return render(request, 'wallet/delete_account.html', {
+        'error': error,
+        'wallet': request.user.parent_account.wallet,
+    })
 
 
 @parent_required

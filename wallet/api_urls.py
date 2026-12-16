@@ -13,6 +13,7 @@ urlpatterns = [
     path('auth/password-reset/', api_views.password_reset_request, name='password_reset_request'),
     path('auth/password-reset/confirm/', api_views.password_reset_confirm, name='password_reset_confirm'),
     path('me/', api_views.me, name='me'),
+    path('account/delete/', api_views.delete_account, name='delete_account'),
     path('dashboard/', api_views.dashboard, name='dashboard'),
     path('children/', api_views.children, name='children'),
     path('children/<int:link_id>/', api_views.child_detail, name='child_detail'),

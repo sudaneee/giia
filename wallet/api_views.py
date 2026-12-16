@@ -32,6 +32,7 @@ from .api_serializers import (
 from .forms import AddChildForm, ParentRegistrationForm, ParentSetPasswordForm
 from .models import ParentAccount, ParentStudentLink, WalletFundingRequest, WalletPayment
 from .services import fee_service, paystack_service, wallet_service, zainpay_service
+from .services.account_service import AccountDeletionBlocked, delete_parent_account
 from .services.exceptions import (
     InsufficientFundsError,
     WalletInactiveError,
@@ -254,6 +255,27 @@ def logout(request):
         return Response({'detail': 'Invalid or already-invalidated refresh token.'}, status=status.HTTP_400_BAD_REQUEST)
 
     return Response(status=status.HTTP_205_RESET_CONTENT)
+
+
+@api_view(['POST'])
+@permission_classes([IsParentAccount])
+def delete_account(request):
+    """
+    In-app account deletion (Play Store / App Store requirement). Re-checks
+    the password so a borrowed unlocked phone can't wipe the account, then
+    anonymizes it via account_service - see that module for exactly what is
+    removed vs. kept. 409 if the wallet still holds money.
+    """
+    password = request.data.get('password') or ''
+    if not request.user.check_password(password):
+        return Response({'detail': 'Incorrect password.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        delete_parent_account(request.user)
+    except AccountDeletionBlocked as e:
+        return Response({'detail': str(e)}, status=status.HTTP_409_CONFLICT)
+
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(['GET', 'POST'])
