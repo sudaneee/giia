@@ -42,6 +42,60 @@
     </section>
     <!--End Hero-->
 
+    <!-- Parent app download. The APK is NOT in git (too big) - it lives on
+         the server at /var/www/giia/media/app/GIIA-Wallet.apk, served by
+         nginx with the Android package MIME type. To publish a new version,
+         overwrite that file and bump BOTH the ?v= in the link and the
+         version/size text below - the site is behind Cloudflare, which caches
+         by full URL, so without a new ?v= visitors keep getting the old APK. -->
+    <style>
+        .gi-app-band { background: linear-gradient(135deg, var(--gi-maroon-dark) 0%, var(--gi-maroon) 100%); color: #fff; padding: 44px 0; }
+        .gi-app-band__grid { display: flex; align-items: center; gap: 32px; flex-wrap: wrap; justify-content: space-between; }
+        .gi-app-band__text { flex: 1 1 380px; }
+        .gi-app-band__eyebrow { display: inline-block; background: var(--gi-gold); color: #fff; font-weight: 700; font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; padding: 5px 12px; border-radius: 999px; margin-bottom: 12px; }
+        .gi-app-band h2 { color: #fff; font-size: clamp(1.6rem, 3.4vw, 2.3rem); margin: 0 0 10px; }
+        .gi-app-band p { color: rgba(255,255,255,.88); margin: 0; line-height: 1.7; font-size: 1.02rem; }
+        .gi-app-band__cta { flex: 0 1 360px; text-align: center; }
+        .gi-app-download { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; background: var(--gi-gold); color: #fff !important; text-decoration: none !important; border-radius: 16px; padding: 18px 26px; box-shadow: 0 14px 30px -12px rgba(0,0,0,.45); transition: transform .15s ease, background .15s ease; }
+        .gi-app-download:hover, .gi-app-download:focus { background: var(--gi-gold-light); transform: translateY(-2px); }
+        .gi-app-download .fa { font-size: 2.4rem; }
+        .gi-app-download__label { text-align: left; line-height: 1.2; }
+        .gi-app-download__label small { display: block; font-size: .8rem; opacity: .9; font-weight: 500; }
+        .gi-app-download__label strong { display: block; font-size: 1.3rem; font-weight: 800; }
+        .gi-app-band__meta { margin-top: 10px; font-size: .85rem; color: rgba(255,255,255,.75); }
+        .gi-app-steps { margin-top: 20px; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 8px; }
+        .gi-app-steps li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; color: rgba(255,255,255,.9); font-size: .95rem; }
+        .gi-app-steps li::before { content: counter(s); flex: 0 0 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,.18); color: #fff; font-weight: 700; font-size: .8rem; display: flex; align-items: center; justify-content: center; }
+    </style>
+    <section class="gi-app-band" id="download-app">
+        <div class="gi-container">
+            <div class="gi-app-band__grid">
+                <div class="gi-app-band__text">
+                    <span class="gi-app-band__eyebrow">New &middot; Parent App</span>
+                    <h2>Download the GIIA Parent Wallet App</h2>
+                    <p>Fund your wallet, pay school fees for all your children, and keep every receipt &mdash; right from your phone.</p>
+                    <ol class="gi-app-steps">
+                        <li>Tap <strong>&nbsp;Download for Android&nbsp;</strong> and wait for it to finish.</li>
+                        <li>Open the downloaded file <strong>&nbsp;GIIA-Wallet.apk</strong>.</li>
+                        <li>If your phone asks, allow &ldquo;Install unknown apps&rdquo; for your browser, then tap <strong>&nbsp;Install</strong>.</li>
+                    </ol>
+                </div>
+                <div class="gi-app-band__cta">
+                    <a href="/media/app/GIIA-Wallet.apk?v=1.0.0" download="GIIA-Wallet.apk" class="gi-app-download">
+                        <span class="fa fa-android" aria-hidden="true"></span>
+                        <span class="gi-app-download__label">
+                            <small>Download for</small>
+                            <strong>Android</strong>
+                        </span>
+                    </a>
+                    <div class="gi-app-band__meta">Version 1.0.0 &middot; 53 MB &middot; Free</div>
+                    <div class="gi-app-band__meta">iPhone app coming soon &mdash; meanwhile use <a href="{% url 'wallet:login' %}" style="color:#fff; text-decoration:underline;">Pay School Fees</a> on this website.</div>
+                </div>
+            </div>
+        </div>
+    </section>
+    <!--End Parent app download-->
+
     <!-- Stats / trust band -->
     <div class="gi-stats">
         <div class="gi-container">
