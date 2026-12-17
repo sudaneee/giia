@@ -4525,6 +4525,21 @@ def upload_eyfs_results(request):
     })
 
 
+def _split_eyfs_areas(area_rows):
+    """Split areas (in order) into two columns of roughly equal height so the
+    report fits on a single A4 page. Each area counts its skills + 1 header row."""
+    total = sum(len(a['rows']) + 1 for a in area_rows)
+    left, right, left_count = [], [], 0
+    for area in area_rows:
+        size = len(area['rows']) + 1
+        if not right and left_count + size / 2 <= total / 2:
+            left.append(area)
+            left_count += size
+        else:
+            right.append(area)
+    return [left, right]
+
+
 def _build_eyfs_results_data(session, term, school_class, students):
     term_number = _term_number(term)
     skills_qs = (
@@ -4561,6 +4576,7 @@ def _build_eyfs_results_data(session, term, school_class, students):
         results_data.append({
             'student': student,
             'area_rows': area_rows,
+            'area_columns': _split_eyfs_areas(area_rows),
             'teacher_comment': comment.teacher_comment if comment else '',
             'next_steps_at_home': comment.next_steps_at_home if comment else '',
         })

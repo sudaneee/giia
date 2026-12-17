@@ -10,53 +10,150 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
 
     <style>
-        body {
-            font-size: 11px;
+        /* Everything below is sized so one student's report fits on ONE A4 page. */
+        @page {
+            size: A4;
+            margin: 7mm;
         }
 
-        .header img {
-            width: 80%;
-            height: auto;
-            margin-bottom: 5px;
+        body {
+            font-size: 9.5px;
+            line-height: 1.2;
+            background: #fff;
         }
 
         .result-section {
-            margin-bottom: 30px;
-            page-break-after: always;
+            max-width: 196mm;
+            margin: 0 auto 20px;
         }
 
-        .table-bordered {
+        /* One report per page; no blank page after the last one. */
+        .result-section + .result-section {
+            page-break-before: always;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 3px;
+        }
+
+        .header img {
+            max-width: 100%;
+            max-height: 30mm;
+            height: auto;
+        }
+
+        .report-title {
+            text-align: center;
+            font-size: 13px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            background: #f1f1f1;
+            border: 1px solid #000;
+            padding: 2px;
+            margin: 0;
+        }
+
+        table.rpt {
+            width: 100%;
             border-collapse: collapse;
+            margin: 0;
         }
 
-        .table-bordered th, .table-bordered td {
-            border: 1px solid #000 !important;
+        table.rpt th,
+        table.rpt td {
+            border: 1px solid #000;
+            padding: 1.5px 4px;
+            vertical-align: middle;
         }
 
-        .footer img {
-            width: 100px;
-            margin-top: 10px;
+        table.rpt th {
+            font-weight: bold;
         }
 
-        .rating-mark {
+        .section-title {
+            text-align: center;
+            background: #f1f1f1;
+            font-weight: bold;
+        }
+
+        .key {
+            text-align: center;
+            border: 1px solid #000;
+            border-top: none;
+            padding: 2px;
+        }
+
+        /* Two side-by-side skill columns */
+        table.columns {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-top: 3px;
+        }
+
+        table.columns > tbody > tr > td {
+            width: 50%;
+            vertical-align: top;
+            padding: 0;
+        }
+
+        table.columns > tbody > tr > td:first-child {
+            padding-right: 3px;
+        }
+
+        table.columns > tbody > tr > td:last-child {
+            padding-left: 3px;
+        }
+
+        table.skills tr.area th {
+            background: #f1f1f1;
+        }
+
+        table.skills .mark {
+            width: 18px;
             text-align: center;
             font-weight: bold;
         }
 
-        @media print {
-            .no-print { display: none; }
-            body { background-color: #fff; }
+        .comments {
+            margin-top: 3px;
         }
-        @page {
-            size: A4;
-            margin: 5mm;
+
+        .comments th {
+            width: 22%;
+        }
+
+        .comments td {
+            height: 26px;
+            vertical-align: top !important;
+        }
+
+        .signature {
+            text-align: center;
+            margin-top: 4px;
+        }
+
+        .signature img {
+            height: 38px;
+        }
+
+        .signature hr {
+            width: 50%;
+            margin: 2px auto;
+            border-top: 1px solid #000;
+            opacity: 1;
+        }
+
+        @media print {
+            .no-print { display: none !important; }
         }
     </style>
 </head>
 
 <body>
 
-<div class="container mt-4">
+<div class="container-fluid mt-3">
 
     <!-- TOP BUTTON -->
     <div class="no-print mb-3 text-end">
@@ -78,139 +175,100 @@
             </a>
         </div>
 
-        <div class="table-responsive">
-            <table class="table table-bordered">
-
-                <thead>
-                    <tr>
-                        <th colspan="14" class="text-center p-0">
-                            {% if school_config.header_image %}
-                                {% if header_image_url %}
-                                <div class="header text-center">
-                                    <img src="{{ header_image_url }}" alt="School Header">
-                                </div>
-                                {% endif %}
-                            {% endif %}
-                        </th>
-                    </tr>
-
-                    <tr>
-                        <th colspan="14" class="text-center bg-light">
-                            <h4>EYFS REPORT SHEET</h4>
-                        </th>
-                    </tr>
-                </thead>
-
-                <tbody>
-                    <tr class="bg-light">
-                        <th colspan="14" class="text-center">STUDENT INFORMATION</th>
-                    </tr>
-
-                    <tr>
-                        <th>Student Name</th>
-                        <td colspan="8">
-                            <strong>{{ data.student.first_name }} {{ data.student.last_name }}</strong>
-                        </td>
-
-                        <th>Admission No</th>
-                        <td colspan="4">
-                            {{ data.student.admission_number|default:"N/A" }}
-                        </td>
-                    </tr>
-
-                    <tr>
-                        <th>Current Class</th>
-                        <td colspan="8">{{ school_class.name }} {{ school_class.arm }}</td>
-
-                        <th>Term</th>
-                        <td colspan="4">{{ term.name }}</td>
-                    </tr>
-
-                    <tr>
-                        <th>Session</th>
-                        <td colspan="3">{{ session.name }}</td>
-
-                        <th>Closing Date</th>
-                        <td colspan="4">{{ term.end_date|date:"d/M/Y" }}</td>
-
-                        <th>Resumption</th>
-                        <td colspan="4">{{ term.next_term_resupmtion|date:"d/M/Y" }}</td>
-                    </tr>
-
-                    <tr>
-                        <th>No. of Students</th>
-                        <td colspan="13">{{ total_students }}</td>
-                    </tr>
-                </tbody>
-
-                <!-- ASSESSMENT REPORT -->
-                <thead>
-                    <tr class="bg-light text-center">
-                        <th colspan="14">ASSESSMENT REPORT</th>
-                    </tr>
-                    <tr>
-                        <th colspan="14" class="text-center" style="font-weight: normal;">
-                            Key: <strong>E</strong> = Emerging (needs support) &middot;
-                            <strong>D</strong> = Developing (with some help) &middot;
-                            <strong>S</strong> = Secure (confident and independent)
-                        </th>
-                    </tr>
-                </thead>
-
-                {% for area_row in data.area_rows %}
-                <thead>
-                    <tr class="bg-light">
-                        <th colspan="11">{{ area_row.area.name }}</th>
-                        <th class="text-center">E</th>
-                        <th class="text-center">D</th>
-                        <th class="text-center">S</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in area_row.rows %}
-                    <tr>
-                        <td colspan="11">{{ row.skill.name }}</td>
-                        <td class="rating-mark">{% if row.rating == "E" %}&#10003;{% endif %}</td>
-                        <td class="rating-mark">{% if row.rating == "D" %}&#10003;{% endif %}</td>
-                        <td class="rating-mark">{% if row.rating == "S" %}&#10003;{% endif %}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-                {% endfor %}
-
-                <!-- COMMENTS -->
-                <thead>
-                    <tr class="bg-light text-center">
-                        <th colspan="14">General Comments</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-                    <tr>
-                        <th style="width: 15%;">Teacher's Comment</th>
-                        <td colspan="13">{{ data.teacher_comment|default:""|linebreaksbr }}</td>
-                    </tr>
-                    <tr>
-                        <th style="width: 15%;">Next Steps at Home</th>
-                        <td colspan="13">{{ data.next_steps_at_home|default:""|linebreaksbr }}</td>
-                    </tr>
-
-                    <tr>
-                        <td colspan="14" class="text-center py-2">
-                            {% if school_config.signature_image %}
-                                {% if signature_image_url %}
-                                <img src="{{ signature_image_url }}" style="height: 60px;"><br>
-                                {% endif %}
-                            {% endif %}
-
-                            <hr style="width: 60%; margin: auto;">
-                            Head of School's Signature
-                        </td>
-                    </tr>
-                </tbody>
-
-            </table>
+        {% if school_config.header_image and header_image_url %}
+        <div class="header">
+            <img src="{{ header_image_url }}" alt="School Header">
         </div>
+        {% endif %}
+
+        <p class="report-title">EYFS REPORT SHEET</p>
+
+        <!-- STUDENT INFORMATION -->
+        <table class="rpt">
+            <tr>
+                <th style="width: 14%;">Student Name</th>
+                <td colspan="3"><strong>{{ data.student.first_name }} {{ data.student.last_name }}</strong></td>
+                <th style="width: 13%;">Admission No</th>
+                <td>{{ data.student.admission_number|default:"N/A" }}</td>
+            </tr>
+            <tr>
+                <th>Class</th>
+                <td>{{ school_class.name }} {{ school_class.arm }}</td>
+                <th style="width: 10%;">Term</th>
+                <td>{{ term.name }}</td>
+                <th>Session</th>
+                <td>{{ session.name }}</td>
+            </tr>
+            <tr>
+                <th>Closing Date</th>
+                <td>{{ term.end_date|date:"d/M/Y" }}</td>
+                <th>Resumption</th>
+                <td>{{ term.next_term_resupmtion|date:"d/M/Y" }}</td>
+                <th>No. of Students</th>
+                <td>{{ total_students }}</td>
+            </tr>
+        </table>
+
+        <!-- ASSESSMENT REPORT -->
+        <table class="rpt" style="margin-top: 3px;">
+            <tr><th class="section-title">ASSESSMENT REPORT</th></tr>
+        </table>
+        <div class="key">
+            Key: <strong>E</strong> = Emerging (needs support) &middot;
+            <strong>D</strong> = Developing (with some help) &middot;
+            <strong>S</strong> = Secure (confident and independent)
+        </div>
+
+        <table class="columns">
+            <tr>
+                {% for column in data.area_columns %}
+                <td>
+                    {% if column %}
+                    <table class="rpt skills">
+                        {% for area_row in column %}
+                        <tr class="area">
+                            <th>{{ area_row.area.name }}</th>
+                            <th class="mark">E</th>
+                            <th class="mark">D</th>
+                            <th class="mark">S</th>
+                        </tr>
+                        {% for row in area_row.rows %}
+                        <tr>
+                            <td>{{ row.skill.name }}</td>
+                            <td class="mark">{% if row.rating == "E" %}&#10003;{% endif %}</td>
+                            <td class="mark">{% if row.rating == "D" %}&#10003;{% endif %}</td>
+                            <td class="mark">{% if row.rating == "S" %}&#10003;{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                        {% endfor %}
+                    </table>
+                    {% endif %}
+                </td>
+                {% endfor %}
+            </tr>
+        </table>
+
+        <!-- COMMENTS -->
+        <table class="rpt comments">
+            <tr><th colspan="2" class="section-title">GENERAL COMMENTS</th></tr>
+            <tr>
+                <th>Teacher's Comment</th>
+                <td>{{ data.teacher_comment|default:""|linebreaksbr }}</td>
+            </tr>
+            <tr>
+                <th>Next Steps at Home</th>
+                <td>{{ data.next_steps_at_home|default:""|linebreaksbr }}</td>
+            </tr>
+        </table>
+
+        <div class="signature">
+            {% if school_config.signature_image and signature_image_url %}
+            <img src="{{ signature_image_url }}" alt="Signature"><br>
+            {% endif %}
+            <hr>
+            Head of School's Signature
+        </div>
+
     </div>
 
     {% endfor %}
