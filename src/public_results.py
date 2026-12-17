@@ -187,6 +187,7 @@ def _report(request, lookup, kind, school_class, for_pdf):
         'school_class': school_class,
         'school_config': school_config,
         'public_view': True,
+        'for_pdf': for_pdf,
     }
 
     if kind in ('term', 'eyfs'):

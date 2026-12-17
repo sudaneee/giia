@@ -22,7 +22,11 @@
 
         .result-section {
             margin-bottom: 30px;
-            page-break-after: always;
+        }
+
+        /* Each student starts a new page; no blank page after the last one. */
+        .result-section + .result-section {
+            page-break-before: always;
         }
 
         .table-bordered {

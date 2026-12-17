@@ -15,6 +15,7 @@ from reportlab.lib.units import inch
 from django.utils.dateparse import parse_date
 from django.contrib.auth.models import User
 import os
+import re
 from django.conf import settings
 from django.utils import timezone
 from datetime import timedelta
@@ -3074,6 +3075,31 @@ def display_class_results(request, session_id, term_id, class_id):
 
 
 
+def _combined_pdf_response(request, template, context, filename):
+    """Render every student into ONE multi-page PDF (one student per page).
+
+    Rendering a whole class as a single document is several times faster than
+    one WeasyPrint run per student (CSS and images are loaded once), which keeps
+    "Download All" well inside the gunicorn request timeout, and one file is
+    what staff want for printing.
+    """
+    html = render_to_string(template, context, request=request)
+    pdf = HTML(string=html, base_url=request.build_absolute_uri('/')).write_pdf()
+    response = HttpResponse(pdf, content_type='application/pdf')
+    safe = re.sub(r'[^A-Za-z0-9_.-]+', '_', filename).strip('_')
+    response['Content-Disposition'] = f'attachment; filename="{safe}"'
+    return response
+
+
+def _report_image_paths(school_config):
+    header = signature = None
+    if school_config and school_config.header_image:
+        header = f"file://{school_config.header_image.path}"
+    if school_config and school_config.signature_image:
+        signature = f"file://{school_config.signature_image.path}"
+    return header, signature
+
+
 @login_required(login_url='login')
 def download_all_results_pdf(request, session_id, term_id, class_id):
     session = get_object_or_404(Session, pk=session_id)
@@ -3084,133 +3110,81 @@ def download_all_results_pdf(request, session_id, term_id, class_id):
     students = _active_roster(Student.objects.filter(enrolled_class=school_class), include_inactive)
     school_config = SchoolConfig.objects.last()
 
-    zip_buffer = BytesIO()
+    results_data = []
+    for student in students:
+        results = Result.objects.filter(
+            session=session,
+            term=term,
+            class_assigned=school_class,
+            student=student
+        ).select_related('subject')
 
-    with zipfile.ZipFile(zip_buffer, 'w') as zip_file:
-        for student in students:
+        total_score = sum(r.total_marks for r in results)
+        num_subjects = results.count()
+        average_score = total_score / num_subjects if num_subjects > 0 else 0
 
-            results = Result.objects.filter(
-                session=session,
-                term=term,
-                class_assigned=school_class,
-                student=student
-            ).select_related('subject')
+        if 76 <= average_score <= 100:
+            overall_grade = "A+"
+        elif 70 <= average_score < 76:
+            overall_grade = "A"
+        elif 65 <= average_score < 70:
+            overall_grade = "A-"
+        elif 60 <= average_score < 65:
+            overall_grade = "B+"
+        elif 55 <= average_score < 60:
+            overall_grade = "B"
+        elif 50 <= average_score < 55:
+            overall_grade = "B-"
+        elif 46 <= average_score < 50:
+            overall_grade = "C+"
+        elif 43 <= average_score < 46:
+            overall_grade = "C"
+        elif 39 <= average_score < 43:
+            overall_grade = "C-"
+        else:
+            overall_grade = "F"
 
-            total_score = sum(r.total_marks for r in results)
-            num_subjects = results.count()
-            average_score = total_score / num_subjects if num_subjects > 0 else 0
+        if average_score >= 65:
+            eng = "AN EXCELLENT PERFORMANCE, KEEP IT UP."
+            ar_m = "فاز بتقدير ممتاز ويرجى له التفوق في الفترات القادمة"
+            ar_f = "فازت بتقدير ممتاز ويرجى لها التفوق في الفترات القادمة"
+        elif average_score >= 50:
+            eng = "A VERY GOOD RESULT, PUT IN MORE EFFORT."
+            ar_m = "فاز بتقدير جيد جدا ويرجى له التقدم في الفترة المقبلة"
+            ar_f = "فازت بتقدير جيد جدا ويرجى لها التقدم في الفترة المقبلة"
+        elif average_score >= 39:
+            eng = "A GOOD RESULT, TRY HARDER NEXT TERM."
+            ar_m = "فاز بتقدير جيد ويرجى له الجهد الكبير في الفترة المقبلة"
+            ar_f = "فازت بتقدير جيد ويرجى لها الجهد الكبير في الفترة المقبلة"
+        else:
+            eng = "A SATISFACTORY RESULT, TRY TO IMPROVE NEXT TERM."
+            ar_m = "تقدير ضعيف،يرجى منه التقدم"
+            ar_f = "تقدير ضعيف، يرجى منها التقدم"
 
-            # ============================
-            # GRADE LOGIC
-            # ============================
-            if 76 <= average_score <= 100:
-                overall_grade = "A+"
-            elif 70 <= average_score < 76:
-                overall_grade = "A"
-            elif 65 <= average_score < 70:
-                overall_grade = "A-"
-            elif 60 <= average_score < 65:
-                overall_grade = "B+"
-            elif 55 <= average_score < 60:
-                overall_grade = "B"
-            elif 50 <= average_score < 55:
-                overall_grade = "B-"
-            elif 46 <= average_score < 50:
-                overall_grade = "C+"
-            elif 43 <= average_score < 46:
-                overall_grade = "C"
-            elif 39 <= average_score < 43:
-                overall_grade = "C-"
-            else:
-                overall_grade = "F"
+        comments = f"{eng}\n{ar_m}" if student.gender == "Male" else f"{eng}\n{ar_f}"
 
+        results_data.append({
+            'student': student,
+            'results': results,
+            'total_score': total_score,
+            'average_score': average_score,
+            'behavioral_assessment': None,
+            'overall_grade': overall_grade,
+            'comments': comments,
+        })
 
-            # ============================
-            # COMMENTS LOGIC
-            # ============================
-            if average_score >= 65:
-                eng = "AN EXCELLENT PERFORMANCE, KEEP IT UP."
-                ar_m = "فاز بتقدير ممتاز ويرجى له التفوق في الفترات القادمة"
-                ar_f = "فازت بتقدير ممتاز ويرجى لها التفوق في الفترات القادمة"
-            elif average_score >= 50:
-                eng = "A VERY GOOD RESULT, PUT IN MORE EFFORT."
-                ar_m = "فاز بتقدير جيد جدا ويرجى له التقدم في الفترة المقبلة"
-                ar_f = "فازت بتقدير جيد جدا ويرجى لها التقدم في الفترة المقبلة"
-            elif average_score >= 39:
-                eng = "A GOOD RESULT, TRY HARDER NEXT TERM."
-                ar_m = "فاز بتقدير جيد ويرجى له الجهد الكبير في الفترة المقبلة"
-                ar_f = "فازت بتقدير جيد ويرجى لها الجهد الكبير في الفترة المقبلة"
-            else:
-                eng = "A SATISFACTORY RESULT, TRY TO IMPROVE NEXT TERM."
-                ar_m = "تقدير ضعيف،يرجى منه التقدم"
-                ar_f = "تقدير ضعيف، يرجى منها التقدم"
-
-            if student.gender == "Male":
-                comments = f"{eng}\n{ar_m}"
-            else:
-                comments = f"{eng}\n{ar_f}"
-
-            # ============================
-            # IMAGE FIX (IMPORTANT)
-            # ============================
-            header_image_url = None
-            signature_image_url = None
-
-            if school_config and school_config.header_image:
-                header_image_url = f"file://{school_config.header_image.path}"
-
-            if school_config and school_config.signature_image:
-                signature_image_url = f"file://{school_config.signature_image.path}"
-
-            # ============================
-            # RENDER TEMPLATE
-            # ============================
-            html_string = render_to_string(
-                'src/display_class_results.html',
-                {
-                    'results_data': [{
-                        'student': student,
-                        'results': results,
-                        'total_score': total_score,
-                        'average_score': average_score,
-                       
-                        'behavioral_assessment': None,
-                        'comments': '',
-                        'overall_grade': overall_grade,
-                        'comments': comments,
-                    }],
-                    'school_config': school_config,
-                    'session': session,
-                    'term': term,
-                    'school_class': school_class,
-                    'total_students': students.count(),
-                    'header_image_url': header_image_url,
-                    'signature_image_url': signature_image_url,
-                },
-                request=request
-            )
-
-            # ============================
-            # GENERATE PDF (IMPORTANT FIX)
-            # ============================
-            pdf = HTML(
-                string=html_string,
-                base_url=request.build_absolute_uri('/')
-            ).write_pdf()
-
-            # ============================
-            # SAVE TO ZIP
-            # ============================
-            filename = f"{student.first_name}_{student.last_name}_{student.admission_number}.pdf"
-            zip_file.writestr(filename, pdf)
-
-    zip_buffer.seek(0)
-
-    response = HttpResponse(zip_buffer, content_type='application/zip')
-    response['Content-Disposition'] = 'attachment; filename="all_results.zip"'
-    return response
-
-
+    header_image_url, signature_image_url = _report_image_paths(school_config)
+    return _combined_pdf_response(request, 'src/display_class_results.html', {
+        'results_data': results_data,
+        'school_config': school_config,
+        'session': session,
+        'term': term,
+        'school_class': school_class,
+        'total_students': students.count(),
+        'header_image_url': header_image_url,
+        'signature_image_url': signature_image_url,
+        'for_pdf': True,
+    }, f"{school_class}_{term.name}_{session.name}_Results.pdf")
 
 @login_required(login_url='login')
 def download_single_result_pdf(request, student_id, session_id, term_id, class_id):
@@ -4679,6 +4653,7 @@ def download_single_eyfs_pdf(request, student_id, session_id, term_id, class_id)
         'total_students': Student.objects.filter(enrolled_class=school_class).count(),
         'header_image_url': header_image_url,
         'signature_image_url': signature_image_url,
+        'for_pdf': True,
     })
 
     pdf = HTML(string=html_string, base_url=request.build_absolute_uri('/')).write_pdf()
@@ -4697,40 +4672,18 @@ def download_all_eyfs_pdf(request, session_id, term_id, class_id):
     include_inactive = request.GET.get('include_inactive') == '1'
     students = _active_roster(Student.objects.filter(enrolled_class=school_class), include_inactive)
 
-    header_image_url = None
-    signature_image_url = None
-    if school_config and school_config.header_image:
-        header_image_url = f"file://{school_config.header_image.path}"
-    if school_config and school_config.signature_image:
-        signature_image_url = f"file://{school_config.signature_image.path}"
-
-    zip_buffer = BytesIO()
-    with zipfile.ZipFile(zip_buffer, 'w') as zip_file:
-        for student in students:
-            results_data = _build_eyfs_results_data(session, term, school_class, [student])
-            html_string = render_to_string(
-                'src/display_class_eyfs_results.html',
-                {
-                    'session': session,
-                    'term': term,
-                    'school_class': school_class,
-                    'results_data': results_data,
-                    'school_config': school_config,
-                    'total_students': students.count(),
-                    'header_image_url': header_image_url,
-                    'signature_image_url': signature_image_url,
-                },
-                request=request,
-            )
-            pdf = HTML(string=html_string, base_url=request.build_absolute_uri('/')).write_pdf()
-            filename = f"{student.first_name}_{student.last_name}_{student.admission_number}_EYFS.pdf"
-            zip_file.writestr(filename, pdf)
-
-    zip_buffer.seek(0)
-    response = HttpResponse(zip_buffer, content_type='application/zip')
-    response['Content-Disposition'] = 'attachment; filename="all_eyfs_results.zip"'
-    return response
-
+    header_image_url, signature_image_url = _report_image_paths(school_config)
+    return _combined_pdf_response(request, 'src/display_class_eyfs_results.html', {
+        'session': session,
+        'term': term,
+        'school_class': school_class,
+        'results_data': _build_eyfs_results_data(session, term, school_class, students),
+        'school_config': school_config,
+        'total_students': students.count(),
+        'header_image_url': header_image_url,
+        'signature_image_url': signature_image_url,
+        'for_pdf': True,
+    }, f"{school_class}_{term.name}_{session.name}_EYFS.pdf")
 
 # Mid term
 
@@ -5054,41 +5007,19 @@ def download_all_midterm_results_pdf(request, session_id, term_id, class_id):
     include_inactive = request.GET.get('include_inactive') == '1'
     students = _active_roster(Student.objects.filter(enrolled_class=school_class), include_inactive)
     school_config = SchoolConfig.objects.last()
-    water_mark_logo = Picture.objects.get(title='logo')
 
-    zip_buffer = BytesIO()
-
-    with zipfile.ZipFile(zip_buffer, 'w') as zip_file:
-        for student in students:
-            data = _build_midterm_result_data(session, term, school_class, student)
-
-            html_string = render_to_string(
-                'src/display_midterm_results.html',
-                {
-                    'session': session,
-                    'term': term,
-                    'school_class': school_class,
-                    'results_data': [data],
-                    'school_config': school_config,
-                    'water_mark_logo': water_mark_logo,
-                },
-                request=request
-            )
-
-            pdf = HTML(
-                string=html_string,
-                base_url=request.build_absolute_uri('/')
-            ).write_pdf()
-
-            filename = f"{student.first_name}_{student.last_name}_{student.admission_number}.pdf"
-            zip_file.writestr(filename, pdf)
-
-    zip_buffer.seek(0)
-
-    response = HttpResponse(zip_buffer, content_type='application/zip')
-    response['Content-Disposition'] = 'attachment; filename="all_midterm_results.zip"'
-    return response
-
+    return _combined_pdf_response(request, 'src/display_midterm_results.html', {
+        'session': session,
+        'term': term,
+        'school_class': school_class,
+        'results_data': [
+            _build_midterm_result_data(session, term, school_class, student)
+            for student in students
+        ],
+        'school_config': school_config,
+        'water_mark_logo': Picture.objects.get(title='logo'),
+        'for_pdf': True,
+    }, f"{school_class}_{term.name}_{session.name}_MidTerm.pdf")
 
 @login_required(login_url='login')
 def download_single_midterm_result_pdf(request, student_id, session_id, term_id, class_id):
