@@ -3482,43 +3482,8 @@ def view_student_result(request):
 
 
 def result_checker(request):
-
-    if request.method == 'POST':
-        # Get form data
-        session_id = request.POST.get('session')
-        term_id = request.POST.get('term')
-        admission_number = request.POST.get('admission_number')
-        token_code = request.POST.get('token')
-
-        student = Student.objects.get(admission_number=admission_number)
-
-        session = Session.objects.get(id=session_id)
-        term = Term.objects.get(id=term_id)
-        try:
-            token = Token.objects.get(token_code=token_code)
-            token.use_token(student, session, term)
-            print("Token successfully used!")
-            return redirect('display_single_result', session_id=session_id, term_id=term_id, student_id=student.id, token_code=token_code)
-
-        except Token.DoesNotExist:
-        # Handle case where the token is invalid
-            return render(request, 'src/error.html', {
-                'message': 'Invalid token or usage count exceeded.',
-                
-            })
-        except ValueError as e:
-                    # Handle case where the token is invalid
-            return render(request, 'src/error.html', {
-                'message': f"Error: {str(e)}",
-
-            })
-
-    context = {
-        'sessions': Session.objects.all(),
-        'terms': Term.objects.all(),
-    }
-
-    return render(request, 'src/result_checker.html', context)
+    # Replaced by the public reg-no checker at /check-result (no token needed).
+    return redirect('check-result')
 
 
 

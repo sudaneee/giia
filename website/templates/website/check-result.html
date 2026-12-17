@@ -5,19 +5,107 @@
 
     {% include 'website/header.html' %}
 
-    <div class="gi-coming-soon">
-        <div>
-            <div class="gi-coming-soon__icon"><span class="fa fa-clipboard"></span></div>
-            <h1>Result Checking is Launching Soon</h1>
-            <p>We're putting the finishing touches on online result checking for parents. In the meantime, please contact the school office for your child's results.</p>
-            <div style="display:flex; gap:14px; justify-content:center; flex-wrap:wrap;">
-                <a href="{% url 'website-contact' %}" class="gi-btn gi-btn--primary">Contact the School</a>
-                <a href="{% url 'home' %}" class="gi-btn gi-btn--ghost">Back to Home</a>
+    <style>
+        .gi-rc { max-width: 560px; margin: 0 auto; background: #fff; border: 1px solid var(--gi-border);
+                 border-radius: var(--gi-radius); box-shadow: var(--gi-shadow-sm); padding: 34px 30px; }
+        .gi-rc__icon { width: 64px; height: 64px; border-radius: 50%; background: var(--gi-maroon); color: #fff;
+                       display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 14px; }
+        .gi-rc h1 { text-align: center; font-size: clamp(1.5rem, 3vw, 1.9rem); margin-bottom: 6px; }
+        .gi-rc__lead { text-align: center; margin-bottom: 26px; line-height: 1.6; }
+        .gi-rc__field { margin-bottom: 18px; }
+        .gi-rc__field label { display: block; font-weight: 600; color: var(--gi-ink); margin-bottom: 6px; font-size: .95rem; }
+        .gi-rc__field select, .gi-rc__field input {
+            width: 100%; padding: 12px 14px; border: 1px solid var(--gi-border); border-radius: 10px;
+            font-size: 1rem; background: #fff; color: var(--gi-ink); }
+        .gi-rc__field select:focus, .gi-rc__field input:focus { outline: none; border-color: var(--gi-maroon);
+            box-shadow: 0 0 0 3px rgba(122, 31, 51, .12); }
+        .gi-rc__types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .gi-rc__types label { margin: 0; }
+        .gi-rc__types input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+        .gi-rc__types span { display: block; text-align: center; padding: 11px 6px; border: 1px solid var(--gi-border);
+            border-radius: 10px; cursor: pointer; font-weight: 600; font-size: .92rem; color: var(--gi-ink); }
+        .gi-rc__types input:checked + span { background: var(--gi-maroon); border-color: var(--gi-maroon); color: #fff; }
+        .gi-rc__types input:focus-visible + span { box-shadow: 0 0 0 3px rgba(122, 31, 51, .25); }
+        .gi-rc__hint { font-size: .85rem; margin-top: 6px; }
+        .gi-rc__error { background: #fdecee; border: 1px solid #f3c2ca; color: #8a1c2f; border-radius: 10px;
+                        padding: 12px 14px; margin-bottom: 20px; line-height: 1.5; }
+        .gi-rc .gi-btn { width: 100%; justify-content: center; }
+        @media (max-width: 480px) { .gi-rc { padding: 26px 18px; } }
+    </style>
+
+    <section class="gi-section gi-section--soft">
+        <div class="gi-container">
+            <div class="gi-rc">
+                <div class="gi-rc__icon"><span class="fa fa-clipboard"></span></div>
+                <h1>Check Your Child's Result</h1>
+                <p class="gi-rc__lead">Choose the session, term and result type, then enter your child's reg no.</p>
+
+                {% if error %}
+                <div class="gi-rc__error" role="alert"><span class="fa fa-exclamation-circle"></span> {{ error }}</div>
+                {% endif %}
+
+                <form method="get" action="{% url 'check-result-view' %}">
+                    <div class="gi-rc__field">
+                        <label for="rc-session">Session</label>
+                        <select id="rc-session" name="session" required>
+                            <option value="">Select session</option>
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if selected_session == s.id|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="gi-rc__field">
+                        <label for="rc-term">Term</label>
+                        <select id="rc-term" name="term" required>
+                            <option value="">Select term</option>
+                            {% for t in terms %}
+                            <option value="{{ t.id }}" data-session="{{ t.session_id }}" {% if selected_term == t.id|stringformat:"s" %}selected{% endif %}>{{ t.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="gi-rc__field">
+                        <label>Result Type</label>
+                        <div class="gi-rc__types">
+                            {% for value, label in result_types %}
+                            <label><input type="radio" name="type" value="{{ value }}" {% if selected_type == value %}checked{% endif %} required><span>{{ label }}</span></label>
+                            {% endfor %}
+                        </div>
+                        <div class="gi-rc__hint">Kindergarten &amp; Reception: choose <strong>End of Term</strong> to get the EYFS report.</div>
+                    </div>
+
+                    <div class="gi-rc__field">
+                        <label for="rc-reg">Student Reg No</label>
+                        <input id="rc-reg" type="text" name="reg_no" value="{{ reg_no }}" placeholder="e.g. GIIA/2024/001" autocomplete="off" required>
+                    </div>
+
+                    <button type="submit" class="gi-btn gi-btn--primary gi-btn--lg">Check Result</button>
+                </form>
             </div>
         </div>
-    </div>
+    </section>
 
     {% include 'website/footer.html' %}
 
 </div>
+
+<script>
+// Only show the terms that belong to the chosen session.
+(function () {
+    var session = document.getElementById('rc-session');
+    var term = document.getElementById('rc-term');
+    var options = Array.prototype.slice.call(term.querySelectorAll('option[data-session]'));
+    function filterTerms() {
+        options.forEach(function (o) {
+            var show = o.getAttribute('data-session') === session.value;
+            o.hidden = !show;
+            o.disabled = !show;
+            if (!show && o.selected) { term.value = ''; }
+        });
+    }
+    session.addEventListener('change', filterTerms);
+    filterTerms();
+})();
+</script>
 {% endblock content %}

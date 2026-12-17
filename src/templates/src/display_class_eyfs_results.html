@@ -152,28 +152,33 @@
 </head>
 
 <body>
+{% include 'src/partials/public_result_bar.html' %}
 
 <div class="container-fluid mt-3">
 
     <!-- TOP BUTTON -->
+    {% if not public_view %}
     <div class="no-print mb-3 text-end">
         <a href="{% url 'download_all_eyfs_pdf' session.id term.id school_class.id %}{% if include_inactive %}?include_inactive=1{% endif %}"
            class="btn btn-primary">
             Download All EYFS Reports (PDF)
         </a>
     </div>
+    {% endif %}
 
     {% for data in results_data %}
 
     <div class="result-section">
 
         <!-- INDIVIDUAL BUTTON -->
+        {% if not public_view %}
         <div class="text-end mb-2 no-print">
             <a href="{% url 'download_single_eyfs_pdf' data.student.id session.id term.id school_class.id %}"
                class="btn btn-success btn-sm">
                 Download PDF
             </a>
         </div>
+        {% endif %}
 
         {% if school_config.header_image and header_image_url %}
         <div class="header">

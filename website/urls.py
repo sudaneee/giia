@@ -1,4 +1,5 @@
 from django.urls import path
+from src import public_results
 from website import views
 
 urlpatterns = [
@@ -14,7 +15,11 @@ urlpatterns = [
     path('news/<pk>', views.news_single, name='news-single'),
     path('contact', views.contact, name="website-contact"),
     path('journals', views.journals, name="journals"),
-    path('check-result', views.check_result, name="check-result"),
+    # Parent result checker (session + term + type + reg no; no login/token).
+    path('check-result', public_results.check_result, name="check-result"),
+    path('check-result/', public_results.check_result),
+    path('check-result/view', public_results.view_result, name='check-result-view'),
+    path('check-result/pdf', public_results.download_result_pdf, name='check-result-pdf'),
     # Short shareable link for the parent Android app (newsletters, WhatsApp).
     path('downloadwallet', views.download_app, name='download-app'),
     path('downloadwallet/', views.download_app),

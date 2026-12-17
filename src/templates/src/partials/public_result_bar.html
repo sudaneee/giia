@@ -1,0 +1,19 @@
+{% if public_pdf_url %}
+<style>
+    .public-result-bar {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+        max-width: 900px; margin: 16px auto; padding: 12px 16px;
+        background: #faf6f0; border: 1px solid #ece2d4; border-radius: 10px;
+        font-family: 'Segoe UI', sans-serif; font-size: 14px;
+    }
+    .public-result-bar a { text-decoration: none; border-radius: 8px; padding: 9px 18px; font-weight: 600; display: inline-block; }
+    .public-result-bar .pr-download { background: #7a1f33; color: #fff; }
+    .public-result-bar .pr-download:hover { background: #591526; color: #fff; }
+    .public-result-bar .pr-back { color: #201b1d; border: 1px solid #ccc; background: #fff; }
+    @media print { .public-result-bar { display: none !important; } }
+</style>
+<div class="public-result-bar no-print">
+    <a class="pr-back" href="{{ public_back_url }}">&larr; Check another result</a>
+    <a class="pr-download" href="{{ public_pdf_url }}">&#11015; Download PDF</a>
+</div>
+{% endif %}

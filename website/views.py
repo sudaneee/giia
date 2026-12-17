@@ -166,5 +166,4 @@ def journals(request):
     return render(request, 'website/journals.html')
 
 
-def check_result(request):
-    return render(request, 'website/check-result.html')
+# The parent result checker lives in src/public_results.py (routed at /check-result).

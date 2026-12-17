@@ -60,28 +60,33 @@
 </head>
 
 <body>
+{% include 'src/partials/public_result_bar.html' %}
 
 <div class="container mt-4">
 
     <!-- TOP BUTTON -->
+    {% if not public_view %}
     <div class="no-print mb-3 text-end">
         <a href="{% url 'download_all_results_pdf' session.id term.id school_class.id %}{% if include_inactive %}?include_inactive=1{% endif %}"
            class="btn btn-primary">
             Download All Results (PDF)
         </a>
     </div>
+    {% endif %}
 
     {% for data in results_data %}
 
     <div class="result-section">
 
         <!-- INDIVIDUAL BUTTON -->
+        {% if not public_view %}
         <div class="text-end mb-2 no-print">
             <a href="{% url 'download_single_result_pdf' data.student.id session.id term.id school_class.id %}" 
                class="btn btn-success btn-sm">
                 Download PDF
             </a>
         </div>
+        {% endif %}
 
         <div class="table-responsive">
             <table class="table table-bordered">
