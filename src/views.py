@@ -1239,7 +1239,10 @@ def term_create(request):
         start_date = request.POST.get('start_date')
         end_date = request.POST.get('end_date')
         session = get_object_or_404(Session, pk=session_id)
-        Term.objects.create(name=name, session=session, start_date=start_date, end_date=end_date)
+        Term.objects.create(
+            name=name, session=session, start_date=start_date, end_date=end_date,
+            next_term_resupmtion=request.POST.get('next_term_resupmtion') or None,
+        )
         return redirect('term_list')
     sessions = Session.objects.all()
     return render(request, 'src/term_form.html', {'sessions': sessions})
@@ -1251,6 +1254,7 @@ def term_update(request, pk):
         session_id = request.POST.get('session')
         term.start_date = request.POST.get('start_date')
         term.end_date = request.POST.get('end_date')
+        term.next_term_resupmtion = request.POST.get('next_term_resupmtion') or None
         term.session = get_object_or_404(Session, pk=session_id)
         term.save()
         return redirect('term_list')
@@ -1263,6 +1267,74 @@ def term_delete(request, pk):
         term.delete()
         return redirect('term_list')
     return render(request, 'src/term_confirm_delete.html', {'term': term})
+
+# System Settings: one page for the things that appear on every report sheet
+# (current session, term closing/resumption dates, header & signature images).
+@login_required(login_url='login')
+def system_settings(request):
+    sessions = Session.objects.order_by('-start_date')
+    current_session = Session.objects.filter(current=True).first()
+    school_config = SchoolConfig.objects.last()
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'session':
+            session = get_object_or_404(Session, pk=request.POST.get('current_session'))
+            session.current = True
+            session.save()  # Session.save() un-flags every other session
+            messages.success(request, f"Current session set to {session.name}.")
+
+        elif action == 'terms':
+            errors = []
+            with transaction.atomic():
+                for term in Term.objects.filter(session=current_session):
+                    start = parse_date(request.POST.get(f'start_date_{term.pk}', '') or '')
+                    end = parse_date(request.POST.get(f'end_date_{term.pk}', '') or '')
+                    resumption_raw = request.POST.get(f'resumption_{term.pk}', '')
+                    resumption = parse_date(resumption_raw) if resumption_raw else None
+                    if not start or not end:
+                        errors.append(f"{term.name}: start and closing dates are required.")
+                        continue
+                    if end < start:
+                        errors.append(f"{term.name}: closing date is before the start date.")
+                        continue
+                    if resumption and resumption <= end:
+                        errors.append(f"{term.name}: resumption date must be after the closing date.")
+                        continue
+                    term.start_date, term.end_date, term.next_term_resupmtion = start, end, resumption
+                    term.save()
+            for error in errors:
+                messages.error(request, error)
+            if not errors:
+                messages.success(request, "Term dates saved.")
+
+        elif action == 'images':
+            header = request.FILES.get('header_image')
+            signature = request.FILES.get('signature_image')
+            if school_config is None and not (header and signature):
+                messages.error(request, "Upload both a header image and a signature image the first time.")
+            elif header or signature:
+                config = school_config or SchoolConfig()
+                if header:
+                    config.header_image = header
+                if signature:
+                    config.signature_image = signature
+                config.save()
+                messages.success(request, "Report images updated.")
+            else:
+                messages.error(request, "Choose an image to upload.")
+
+        return redirect('system_settings')
+
+    terms = Term.objects.filter(session=current_session).order_by('start_date') if current_session else []
+    return render(request, 'src/system_settings.html', {
+        'sessions': sessions,
+        'current_session': current_session,
+        'terms': terms,
+        'school_config': school_config,
+    })
+
 
 # SchoolClass CRUD
 @login_required(login_url='login')

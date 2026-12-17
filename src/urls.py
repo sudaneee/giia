@@ -55,6 +55,7 @@ urlpatterns = [
     path('sessions/delete/<int:pk>/', views.session_delete, name='session_delete'),
 
     # Term URLs
+    path('settings/system/', views.system_settings, name='system_settings'),
     path('terms/', views.term_list, name='term_list'),
     path('terms/create/', views.term_create, name='term_create'),
     path('terms/update/<int:pk>/', views.term_update, name='term_update'),

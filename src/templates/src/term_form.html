@@ -30,6 +30,11 @@
                     <label>End Date</label>
                     <input type="date" name="end_date" class="form-control" value="{% if term.end_date %}{{ term.end_date|date:"Y-m-d" }}{% else %}{{ '' }}{% endif %}" required>
                 </div>
+                <div class="form-group">
+                    <label>Next Term Resumption Date</label>
+                    <input type="date" name="next_term_resupmtion" class="form-control" value="{% if term.next_term_resupmtion %}{{ term.next_term_resupmtion|date:"Y-m-d" }}{% endif %}">
+                    <small class="form-text text-muted">Shown as "Resumption" on report sheets.</small>
+                </div>
                 <div class="card-footer text-right">
                     <button class="btn btn-primary" type="submit">{% if term %}Update{% else %}Add{% endif %} Term</button>
                 </div>
