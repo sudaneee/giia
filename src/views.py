@@ -287,7 +287,10 @@ def promote_students(request):
             from_class = SchoolClass.objects.get(id=from_class_id)
             to_class = SchoolClass.objects.get(id=to_class_id)
 
-            updated_count = Student.objects.filter(enrolled_class=from_class).update(enrolled_class=to_class)
+            moved = Student.objects.filter(enrolled_class=from_class)
+            moved_ids = list(moved.values_list('id', flat=True))
+            updated_count = moved.update(enrolled_class=to_class)
+            sync_class_genders(Student.objects.filter(id__in=moved_ids))
 
             messages.success(request, f"{updated_count} students moved from {from_class} to {to_class}.")
             return redirect("promote_students")
@@ -315,6 +318,7 @@ def transfer_students(request):
         else:
             target_class = get_object_or_404(SchoolClass, pk=target_class_id)
             updated = Student.objects.filter(id__in=student_ids).update(enrolled_class=target_class)
+            sync_class_genders(Student.objects.filter(id__in=student_ids))
             messages.success(request, f"{updated} student(s) transferred to {target_class}.")
             return redirect(f"{request.path}?class_id={source_class_id}")
 

@@ -29,7 +29,8 @@
         .gi-rc__hint { font-size: .85rem; margin-top: 6px; }
         .gi-rc__error { background: #fdecee; border: 1px solid #f3c2ca; color: #8a1c2f; border-radius: 10px;
                         padding: 12px 14px; margin-bottom: 20px; line-height: 1.5; }
-        .gi-rc .gi-btn { width: 100%; justify-content: center; }
+        .gi-rc form .gi-btn { width: 100%; justify-content: center; }
+        .gi-rc__alts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
         @media (max-width: 480px) { .gi-rc { padding: 26px 18px; } }
     </style>
 
@@ -41,7 +42,16 @@
                 <p class="gi-rc__lead">Choose the session, term and result type, then enter your child's reg no.</p>
 
                 {% if error %}
-                <div class="gi-rc__error" role="alert"><span class="fa fa-exclamation-circle"></span> {{ error }}</div>
+                <div class="gi-rc__error" role="alert">
+                    <span class="fa fa-exclamation-circle"></span> {{ error }}
+                    {% if alternatives %}
+                    <div class="gi-rc__alts">
+                        {% for label, url in alternatives %}
+                        <a href="{{ url }}" class="gi-btn gi-btn--primary gi-btn--sm">View {{ label }}</a>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
                 {% endif %}
 
                 <form method="get" action="{% url 'check-result-view' %}">
@@ -72,7 +82,7 @@
                             <label><input type="radio" name="type" value="{{ value }}" {% if selected_type == value %}checked{% endif %} required><span>{{ label }}</span></label>
                             {% endfor %}
                         </div>
-                        <div class="gi-rc__hint">Kindergarten &amp; Reception: choose <strong>End of Term</strong> to get the EYFS report.</div>
+                        <div class="gi-rc__hint">For every class, Kindergarten to JSS 3. Kindergarten &amp; Reception pupils get their EYFS report automatically under <strong>End of Term</strong>.</div>
                     </div>
 
                     <div class="gi-rc__field">

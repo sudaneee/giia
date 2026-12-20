@@ -222,11 +222,32 @@ def _report(request, lookup, kind, school_class, for_pdf):
 # Views
 # --------------------------------------------------------------------------
 
-def _form_context(params=None, error=None):
+def _query_for(lookup, result_type):
+    return urlencode({
+        'session': lookup.session.pk, 'term': lookup.term.pk,
+        'type': result_type, 'reg_no': lookup.student.admission_number,
+    })
+
+
+def _available_alternatives(lookup):
+    """Other result types published for this child/term, as (label, url) buttons."""
+    options = []
+    for value, label in RESULT_TYPES:
+        if value == lookup.result_type:
+            continue
+        kind, _ = _resolve_report(lookup._replace(result_type=value))
+        if kind:
+            name = 'EYFS Report' if kind == 'eyfs' else f'{label} Result'
+            options.append((name, f"{reverse('check-result-view')}?{_query_for(lookup, value)}"))
+    return options
+
+
+def _form_context(params=None, error=None, alternatives=None):
     sessions = Session.objects.order_by('-start_date')
     current = sessions.filter(current=True).first()
     params = params or {}
     return {
+        'alternatives': alternatives or [],
         'sessions': sessions,
         'terms': Term.objects.select_related('session').order_by('start_date'),
         'result_types': RESULT_TYPES,
@@ -247,16 +268,19 @@ def check_result(request):
 def _lookup_or_form(request):
     """Shared by the view and PDF endpoints. Returns (lookup, kind, class, error_response)."""
     lookup, error = _clean_lookup(request.GET)
+    alternatives = []
     if error is None:
         kind, school_class = _resolve_report(lookup)
         if kind is None:
             label = RESULT_TYPE_LABELS[lookup.result_type]
+            alternatives = _available_alternatives(lookup)
             error = (f"No {label} result has been published for {lookup.student.first_name} "
-                     f"{lookup.student.last_name} for {lookup.term.name}, {lookup.session.name} yet. "
-                     "Please check back later or contact the school office.")
+                     f"{lookup.student.last_name} for {lookup.term.name}, {lookup.session.name} yet.")
+            error += (" These results are available instead:" if alternatives
+                      else " Please check back later or contact the school office.")
     if error:
         return None, None, None, render(request, 'website/check-result.html',
-                                        _form_context(request.GET, error))
+                                        _form_context(request.GET, error, alternatives))
     return lookup, kind, school_class, None
 
 
@@ -267,11 +291,7 @@ def view_result(request):
         return error_response
 
     template, context = _report(request, lookup, kind, school_class, for_pdf=False)
-    query = urlencode({
-        'session': lookup.session.pk, 'term': lookup.term.pk,
-        'type': lookup.result_type, 'reg_no': lookup.student.admission_number,
-    })
-    context['public_pdf_url'] = f"{reverse('check-result-pdf')}?{query}"
+    context['public_pdf_url'] = f"{reverse('check-result-pdf')}?{_query_for(lookup, lookup.result_type)}"
     context['public_back_url'] = reverse('check-result')
     return render(request, template, context)
 

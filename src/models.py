@@ -6,6 +6,43 @@ import uuid
 from decimal import Decimal
 
 from django.db.models.functions import Rank
+import re
+
+
+# Gender follows the class: every class is named "... BOYS ..." or "... GIRLS ...",
+# and report-card comments are gender-specific (Arabic فاز/فازت, له/لها).
+_BOYS_CLASS = re.compile(r'\bBOYS?\b', re.IGNORECASE)
+_GIRLS_CLASS = re.compile(r'\bGIRLS?\b', re.IGNORECASE)
+
+
+def gender_for_class(school_class):
+    """'Male' for a boys' class, 'Female' for a girls' class, else None."""
+    name = getattr(school_class, 'name', '') or ''
+    if _BOYS_CLASS.search(name):
+        return 'Male'
+    if _GIRLS_CLASS.search(name):
+        return 'Female'
+    return None
+
+
+def normalize_gender(value):
+    """Map MALE / male / M / boy -> 'Male' and FEMALE / F / girl -> 'Female'."""
+    cleaned = (value or '').strip().lower()
+    if cleaned in ('m', 'male', 'boy'):
+        return 'Male'
+    if cleaned in ('f', 'female', 'girl'):
+        return 'Female'
+    return (value or '').strip() or None
+
+
+def sync_class_genders(students):
+    """Re-apply the class gender rule after a bulk .update() (promote/transfer),
+    which skips Student.save()."""
+    for school_class in SchoolClass.objects.filter(student__in=students).distinct():
+        gender = gender_for_class(school_class)
+        if gender:
+            students.filter(enrolled_class=school_class).exclude(gender=gender).update(gender=gender)
+
 
 # Utility function for ordinal representation
 def ordinal(n):
@@ -91,6 +128,15 @@ class Student(models.Model):
 
     def __str__(self):
         return f"{self.first_name} {self.last_name}"
+
+    def save(self, *args, **kwargs):
+        # A boys' class means Male and a girls' class means Female, whatever the
+        # form or Excel upload said; otherwise just tidy MALE/F/etc.
+        self.gender = gender_for_class(self.enrolled_class) or normalize_gender(self.gender)
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None and 'gender' not in update_fields:
+            kwargs['update_fields'] = list(update_fields) + ['gender']
+        super().save(*args, **kwargs)
 
 
 

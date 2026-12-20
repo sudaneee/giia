@@ -114,6 +114,17 @@ class PublicResultCheckerTests(TestCase):
         self.assertTemplateUsed(response, 'website/check-result.html')
         self.assertContains(response, 'No Mid-Term result has been published')
 
+    def test_unpublished_type_offers_available_results(self):
+        MidTermResult.objects.create(student=self.pupil, subject=self.maths, class_assigned=self.primary1,
+                                     session=self.session, term=self.term, score=15, achievement='Good')
+        Result.objects.filter(student=self.pupil).delete()
+        response = self.client.get(reverse('check-result-view'), self.params(type='term'))
+        self.assertContains(response, 'No End of Term result has been published')
+        self.assertContains(response, 'These results are available instead')
+        self.assertContains(response, 'View Mid-Term Result')
+        self.assertContains(response, 'type=midterm')
+        self.assertNotContains(response, 'View Tahfeez Result')
+
     def test_term_from_another_session_is_rejected(self):
         response = self.client.get(reverse('check-result-view'), self.params(term=self.other_term.pk))
         self.assertTemplateUsed(response, 'website/check-result.html')
