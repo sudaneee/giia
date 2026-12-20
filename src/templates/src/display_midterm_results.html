@@ -121,7 +121,7 @@
             </div>
             {% endif %}
             {% for data in results_data %}
-            <div class="result-section">
+            <div class="result-section" id="student-{{ data.student.id }}">
                 {% if not public_view %}
                 <div class="text-end mb-2 no-print">
                     <a href="{% url 'download_single_midterm_result_pdf' data.student.id session.id term.id school_class.id %}"

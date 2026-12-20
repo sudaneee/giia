@@ -1,4 +1,7 @@
 import copy
+import io
+import re
+import zipfile
 from datetime import date
 from unittest import mock
 
@@ -23,9 +26,9 @@ for _engine in TEMPLATES_NO_CMS:
 
 
 @override_settings(TEMPLATES=TEMPLATES_NO_CMS)
-class DownloadAllCombinedPdfTests(TestCase):
-    """"Download All" must return ONE multi-page PDF for the whole class (not a
-    zip built from one slow WeasyPrint run per student, which timed out)."""
+class DownloadAllZipTests(TestCase):
+    """"Download All" returns a ZIP with one PDF per student, built from a
+    SINGLE WeasyPrint render of the class (one render per student timed out)."""
 
     def setUp(self):
         User.objects.create_user('staff', password='pw')
@@ -54,28 +57,42 @@ class DownloadAllCombinedPdfTests(TestCase):
 
     def _download(self, url_name):
         url = reverse(url_name, args=[self.session.pk, self.term.pk, self.cls.pk])
-        with mock.patch('src.views.HTML') as html:
-            html.return_value.write_pdf.return_value = b'%PDF-fake'
+        rendered = []
+
+        def fake_html(string, base_url):
+            rendered.append(string)
+            # One fake page per student section, carrying its id="student-<pk>" anchor.
+            pages = [mock.Mock(anchors={a: (0, 0)}) for a in re.findall(r'id="(student-\d+)"', string)]
+            document = mock.Mock(pages=pages)
+            document.copy.side_effect = lambda subset: mock.Mock(
+                write_pdf=mock.Mock(return_value=b'%PDF-' + next(iter(subset[0].anchors)).encode()))
+            return mock.Mock(render=mock.Mock(return_value=document))
+
+        with mock.patch('src.views.HTML', side_effect=fake_html):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response['Content-Type'], 'application/pdf')
-        self.assertIn('.pdf"', response['Content-Disposition'])
-        self.assertEqual(html.call_count, 1, 'whole class must be rendered in ONE PDF run')
-        rendered = html.call_args.kwargs['string']
-        for name in self.names:
-            self.assertIn(name, rendered)
-        return response, rendered
+        self.assertEqual(response['Content-Type'], 'application/zip')
+        self.assertIn('.zip"', response['Content-Disposition'])
+        self.assertEqual(len(rendered), 1, 'whole class must be rendered in ONE WeasyPrint run')
+
+        archive = zipfile.ZipFile(io.BytesIO(response.content))
+        names = sorted(archive.namelist())
+        self.assertEqual(names, ['Pupil0_Test_GIIA_0.pdf', 'Pupil1_Test_GIIA_1.pdf', 'Pupil2_Test_GIIA_2.pdf'])
+        for i, student in enumerate(Student.objects.order_by('admission_number')):
+            # Each student's file holds that student's own page.
+            self.assertEqual(archive.read(f'Pupil{i}_Test_GIIA_{i}.pdf'), f'%PDF-student-{student.pk}'.encode())
+        return response, rendered[0]
 
     def test_end_of_term_download_all(self):
         response, _ = self._download('download_all_results_pdf')
-        self.assertIn('KG_Boys_A_First_Term_2026_2027_Results.pdf', response['Content-Disposition'])
+        self.assertIn('KG_Boys_A_First_Term_2026_2027_Results.zip', response['Content-Disposition'])
 
     def test_eyfs_download_all(self):
         response, rendered = self._download('download_all_eyfs_pdf')
-        self.assertIn('EYFS.pdf', response['Content-Disposition'])
+        self.assertIn('EYFS.zip', response['Content-Disposition'])
         self.assertEqual(rendered.count('EYFS REPORT SHEET'), 3)
         self.assertNotIn('bootstrap.min.css', rendered)  # skipped in PDFs for speed
 
     def test_midterm_download_all(self):
         response, _ = self._download('download_all_midterm_results_pdf')
-        self.assertIn('MidTerm.pdf', response['Content-Disposition'])
+        self.assertIn('MidTerm.zip', response['Content-Disposition'])

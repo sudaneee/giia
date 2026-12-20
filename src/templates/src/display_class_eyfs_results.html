@@ -169,7 +169,7 @@
 
     {% for data in results_data %}
 
-    <div class="result-section">
+    <div class="result-section" id="student-{{ data.student.id }}">
 
         <!-- INDIVIDUAL BUTTON -->
         {% if not public_view %}

@@ -3079,19 +3079,42 @@ def display_class_results(request, session_id, term_id, class_id):
 
 
 
-def _combined_pdf_response(request, template, context, filename):
-    """Render every student into ONE multi-page PDF (one student per page).
+def _safe_filename(name):
+    return re.sub(r'[^A-Za-z0-9_.-]+', '_', name).strip('_')
 
-    Rendering a whole class as a single document is several times faster than
-    one WeasyPrint run per student (CSS and images are loaded once), which keeps
-    "Download All" well inside the gunicorn request timeout, and one file is
-    what staff want for printing.
+
+def _class_zip_response(request, template, context, filename):
+    """"Download All": a ZIP holding one PDF per student.
+
+    The whole class is laid out in ONE WeasyPrint render (CSS, fonts and images
+    loaded once - far faster than one render per student, which used to time
+    out), then split into per-student PDFs using each report's
+    id="student-<pk>" anchor to find where that student's pages start.
     """
     html = render_to_string(template, context, request=request)
-    pdf = HTML(string=html, base_url=request.build_absolute_uri('/')).write_pdf()
-    response = HttpResponse(pdf, content_type='application/pdf')
-    safe = re.sub(r'[^A-Za-z0-9_.-]+', '_', filename).strip('_')
-    response['Content-Disposition'] = f'attachment; filename="{safe}"'
+    document = HTML(string=html, base_url=request.build_absolute_uri('/')).render()
+
+    pages_by_anchor, current = {}, None
+    for page in document.pages:
+        anchors = [a for a in page.anchors if a.startswith('student-')]
+        if anchors:
+            current = anchors[0]
+        if current:
+            pages_by_anchor.setdefault(current, []).append(page)
+
+    students = {f"student-{d['student'].pk}": d['student'] for d in context['results_data']}
+    zip_buffer = BytesIO()
+    with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+        for anchor, pages in pages_by_anchor.items():
+            student = students.get(anchor)
+            if student is None:
+                continue
+            name = _safe_filename(
+                f"{student.first_name}_{student.last_name}_{student.admission_number or student.pk}")
+            zip_file.writestr(f"{name}.pdf", document.copy(pages).write_pdf())
+
+    response = HttpResponse(zip_buffer.getvalue(), content_type='application/zip')
+    response['Content-Disposition'] = f'attachment; filename="{_safe_filename(filename)}"'
     return response
 
 
@@ -3178,7 +3201,7 @@ def download_all_results_pdf(request, session_id, term_id, class_id):
         })
 
     header_image_url, signature_image_url = _report_image_paths(school_config)
-    return _combined_pdf_response(request, 'src/display_class_results.html', {
+    return _class_zip_response(request, 'src/display_class_results.html', {
         'results_data': results_data,
         'school_config': school_config,
         'session': session,
@@ -3188,7 +3211,7 @@ def download_all_results_pdf(request, session_id, term_id, class_id):
         'header_image_url': header_image_url,
         'signature_image_url': signature_image_url,
         'for_pdf': True,
-    }, f"{school_class}_{term.name}_{session.name}_Results.pdf")
+    }, f"{school_class}_{term.name}_{session.name}_Results.zip")
 
 @login_required(login_url='login')
 def download_single_result_pdf(request, student_id, session_id, term_id, class_id):
@@ -4677,7 +4700,7 @@ def download_all_eyfs_pdf(request, session_id, term_id, class_id):
     students = _active_roster(Student.objects.filter(enrolled_class=school_class), include_inactive)
 
     header_image_url, signature_image_url = _report_image_paths(school_config)
-    return _combined_pdf_response(request, 'src/display_class_eyfs_results.html', {
+    return _class_zip_response(request, 'src/display_class_eyfs_results.html', {
         'session': session,
         'term': term,
         'school_class': school_class,
@@ -4687,7 +4710,7 @@ def download_all_eyfs_pdf(request, session_id, term_id, class_id):
         'header_image_url': header_image_url,
         'signature_image_url': signature_image_url,
         'for_pdf': True,
-    }, f"{school_class}_{term.name}_{session.name}_EYFS.pdf")
+    }, f"{school_class}_{term.name}_{session.name}_EYFS.zip")
 
 # Mid term
 
@@ -5012,7 +5035,7 @@ def download_all_midterm_results_pdf(request, session_id, term_id, class_id):
     students = _active_roster(Student.objects.filter(enrolled_class=school_class), include_inactive)
     school_config = SchoolConfig.objects.last()
 
-    return _combined_pdf_response(request, 'src/display_midterm_results.html', {
+    return _class_zip_response(request, 'src/display_midterm_results.html', {
         'session': session,
         'term': term,
         'school_class': school_class,
@@ -5023,7 +5046,7 @@ def download_all_midterm_results_pdf(request, session_id, term_id, class_id):
         'school_config': school_config,
         'water_mark_logo': Picture.objects.get(title='logo'),
         'for_pdf': True,
-    }, f"{school_class}_{term.name}_{session.name}_MidTerm.pdf")
+    }, f"{school_class}_{term.name}_{session.name}_MidTerm.zip")
 
 @login_required(login_url='login')
 def download_single_midterm_result_pdf(request, student_id, session_id, term_id, class_id):
