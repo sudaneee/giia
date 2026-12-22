@@ -1,0 +1,181 @@
+{% extends "src/partials/base.html" %}
+{% load humanize %}
+{% block content %}
+<div class="main-content mt-1">
+  <div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap">
+      <h4 class="mb-0">Fee Waiver Report</h4>
+      <div>
+        <a href="{% url 'waiver_report_export' %}?{{ export_query }}" class="btn btn-success btn-sm">Download Excel</a>
+        <a href="{% url 'waiver_list' %}" class="btn btn-secondary btn-sm">Back to Waivers</a>
+      </div>
+    </div>
+
+    <div class="card-body">
+      <!-- Filters -->
+      <form method="GET" class="form-row align-items-end mb-3">
+        <div class="col-md-3 mb-2">
+          <label class="font-weight-bold">Session</label>
+          <select name="session" class="form-control">
+            <option value="">All sessions</option>
+            {% for s in sessions %}
+            <option value="{{ s.id }}" {% if selected_session and selected_session.id == s.id %}selected{% endif %}>{{ s.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3 mb-2">
+          <label class="font-weight-bold">Term</label>
+          <select name="term" class="form-control">
+            <option value="">All terms</option>
+            {% for session, terms in terms_by_session %}
+            <optgroup label="{{ session.name }}">
+              {% for t in terms %}
+              <option value="{{ t.id }}" {% if selected_term and selected_term.id == t.id %}selected{% endif %}>{{ t.name }} &mdash; {{ session.name }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3 mb-2">
+          <label class="font-weight-bold">Class</label>
+          <select name="class" class="form-control">
+            <option value="">All classes</option>
+            {% for c in classes %}
+            <option value="{{ c.id }}" {% if selected_class and selected_class.id == c.id %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2 mb-2">
+          <label class="font-weight-bold">Status</label>
+          <select name="status" class="form-control">
+            <option value="">Any</option>
+            {% for s in statuses %}
+            <option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>{{ s|title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-1 mb-2">
+          <button type="submit" class="btn btn-primary btn-block">Filter</button>
+        </div>
+      </form>
+
+      <!-- Summary -->
+      <div class="row mb-3">
+        <div class="col-md-3 col-6 mb-2">
+          <div class="border rounded p-3 h-100">
+            <div class="text-muted small">Waivers</div>
+            <div class="h4 mb-0">{{ rows|length }}</div>
+            <div class="small text-muted">{% for p, n in by_pct %}{{ n }} at {{ p }}%{% if not forloop.last %} &middot; {% endif %}{% endfor %}</div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6 mb-2">
+          <div class="border rounded p-3 h-100">
+            <div class="text-muted small">Amount waived</div>
+            <div class="h4 mb-0">&#8358;{{ total_waived|floatformat:2|intcomma }}</div>
+            <div class="small text-muted">tuition discount on fees paid</div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6 mb-2">
+          <div class="border rounded p-3 h-100">
+            <div class="text-muted small">Not paid yet</div>
+            <div class="h4 mb-0">{{ unpaid_count }}</div>
+            <div class="small text-muted">amount known once fees are paid</div>
+          </div>
+        </div>
+        {% if legacy %}
+        <div class="col-md-3 col-6 mb-2">
+          <div class="border rounded p-3 h-100">
+            <div class="text-muted small">Older waiver records</div>
+            <div class="h4 mb-0">&#8358;{{ legacy_total|floatformat:2|intcomma }}</div>
+            <div class="small text-muted">{{ legacy|length }} record(s), see below</div>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+
+      {% if per_class %}
+      <h6 class="font-weight-bold">By class</h6>
+      <div class="table-responsive mb-4">
+        <table class="table table-sm table-bordered" style="max-width: 640px;">
+          <thead class="thead-light">
+            <tr><th>Class</th><th class="text-right">Waivers</th><th class="text-right">Amount waived</th><th class="text-right">Not paid yet</th></tr>
+          </thead>
+          <tbody>
+            {% for name, b in per_class %}
+            <tr>
+              <td>{{ name }}</td>
+              <td class="text-right">{{ b.count }}</td>
+              <td class="text-right">&#8358;{{ b.waived|floatformat:2|intcomma }}</td>
+              <td class="text-right">{{ b.unpaid }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+
+      <h6 class="font-weight-bold">Waivers</h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered table-hover">
+          <thead class="thead-light">
+            <tr>
+              <th>Student</th><th>Reg No</th><th>Class</th><th>Session / Term</th>
+              <th class="text-right">Waiver</th><th>Status</th>
+              <th class="text-right">Tuition</th><th class="text-right">Amount waived</th>
+              <th>Payment</th><th>Approved by</th><th>Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr>
+              <td>{{ row.student.first_name }} {{ row.student.last_name }}</td>
+              <td>{{ row.student.admission_number|default:"—" }}</td>
+              <td>{{ row.school_class|default:"—" }}</td>
+              <td>{{ row.waiver.term.name }} {{ row.waiver.session.name }}</td>
+              <td class="text-right">{{ row.waiver.waiver_percentage }}%</td>
+              <td>{{ row.waiver.status|title }}</td>
+              <td class="text-right">{% if row.tuition is not None %}&#8358;{{ row.tuition|floatformat:2|intcomma }}{% else %}&mdash;{% endif %}</td>
+              <td class="text-right">{% if row.waived is not None %}&#8358;{{ row.waived|floatformat:2|intcomma }}{% else %}&mdash;{% endif %}</td>
+              <td>
+                <span class="badge {% if row.payment_status == 'Fully paid' %}badge-success{% elif row.payment_status == 'Part paid' %}badge-warning{% else %}badge-light{% endif %}">{{ row.payment_status }}</span>
+              </td>
+              <td>{{ row.waiver.approved_by|default:"—" }}</td>
+              <td>{{ row.waiver.created_at|date:"Y-m-d" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="11" class="text-center text-muted">No waivers match these filters.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="small text-muted mb-4">
+        Class is the student's current class. A waiver only discounts tuition; the amount is worked out from the school fee the child paid.
+      </p>
+
+      {% if legacy %}
+      <h6 class="font-weight-bold">Older waiver records</h6>
+      <p class="small text-muted">Before waiver approvals existed, waivers were saved as "Fee Waiver" payments.</p>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered">
+          <thead class="thead-light">
+            <tr><th>Student</th><th>Reg No</th><th>Class</th><th>Session / Term</th><th class="text-right">Amount waived</th><th>Date</th></tr>
+          </thead>
+          <tbody>
+            {% for p in legacy %}
+            <tr>
+              <td>{{ p.student.first_name }} {{ p.student.last_name }}</td>
+              <td>{{ p.student.admission_number|default:"—" }}</td>
+              <td>{{ p.student.enrolled_class|default:"—" }}</td>
+              <td>{{ p.term.name }} {{ p.session.name }}</td>
+              <td class="text-right">&#8358;{{ p.amount_paid|floatformat:2|intcomma }}</td>
+              <td>{{ p.payment_date|date:"Y-m-d" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

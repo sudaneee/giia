@@ -1,7 +1,7 @@
 # src/urls.py
 
 from django.urls import path
-from . import student_bulk_update, views, wallet_admin_views
+from . import student_bulk_update, views, waivers, wallet_admin_views
 
 urlpatterns = [
     # Wallet Admin (superuser only)
@@ -212,6 +212,9 @@ urlpatterns = [
     path("fee-waivers/create/", views.waiver_create, name="waiver_create"),
     path("fee-waivers/<int:pk>/update/", views.waiver_update, name="waiver_update"),
     path("fee-waivers/<int:pk>/delete/", views.waiver_delete, name="waiver_delete"),
+    path("fee-waivers/renew/", waivers.waiver_renew, name="waiver_renew"),
+    path("fee-waivers/report/", waivers.waiver_report, name="waiver_report"),
+    path("fee-waivers/report/export/", waivers.waiver_report_export, name="waiver_report_export"),
 
     # path("fee-compliance/", views.class_fee_compliance, name="class_fee_compliance"),
     path("reports/class-fee-compliance/", views.class_fee_compliance, name="class_fee_compliance"),

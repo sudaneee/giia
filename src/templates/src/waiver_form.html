@@ -16,6 +16,18 @@
       <form method="POST">
         {% csrf_token %}
 
+        {% if waiver %}
+        <!-- Locked: a waiver always belongs to one student and one term. -->
+        <div class="alert alert-light border">
+          <div><strong>Student:</strong> {{ waiver.student }} ({{ waiver.student.admission_number|default:"—" }})</div>
+          <div><strong>Session:</strong> {{ waiver.session.name }} &nbsp; <strong>Term:</strong> {{ waiver.term.name }}</div>
+          <div class="small text-muted mt-2">
+            Student, session and term can't be changed here, so each term's waivers stay on record.
+            To give this student a waiver for another term, use
+            <a href="{% url 'waiver_renew' %}?from_term={{ waiver.term.id }}">Renew Waivers</a>.
+          </div>
+        </div>
+        {% else %}
         <!-- Student -->
         <div class="form-group">
           <label>Student</label>
@@ -23,7 +35,7 @@
             <option value="">Select Student</option>
             {% for student in students %}
               <option value="{{ student.id }}"
-                {% if waiver and waiver.student.id == student.id %}selected{% endif %}
+                {% if posted.student == student.id|stringformat:"s" %}selected{% endif %}
               >
                 {{ student }} ({{ student.admission_number }})
               </option>
@@ -38,7 +50,7 @@
             <option value="">Select Session</option>
             {% for session in sessions %}
               <option value="{{ session.id }}"
-                {% if waiver and waiver.session.id == session.id %}selected{% endif %}
+                {% if posted.session == session.id|stringformat:"s" %}selected{% endif %}
               >
                 {{ session.name }}
               </option>
@@ -55,13 +67,14 @@
             <option value="">Select Term</option>
             {% for term in terms %}
               <option value="{{ term.id }}" data-session="{{ term.session_id }}"
-                {% if waiver and waiver.term.id == term.id %}selected{% endif %}
+                {% if posted.term == term.id|stringformat:"s" %}selected{% endif %}
               >
                 {{ term.name }}
               </option>
             {% endfor %}
           </select>
         </div>
+        {% endif %}
 
         <!-- Waiver Percentage -->
         <div class="form-group">
@@ -70,7 +83,7 @@
             <option value="">Select Percentage</option>
             {% for p in percentages %}
               <option value="{{ p }}"
-                {% if waiver and waiver.waiver_percentage == p %}selected{% endif %}
+                {% if waiver and waiver.waiver_percentage == p %}selected{% elif posted.waiver_percentage == p|stringformat:"s" %}selected{% endif %}
               >
                 {{ p }}%
               </option>
@@ -111,6 +124,7 @@
 (function () {
     var sessionSelect = document.getElementById('id_session');
     var termSelect = document.getElementById('id_term');
+    if (!sessionSelect || !termSelect) return;  // edit page: fields are locked
     var termOptions = Array.prototype.slice.call(termSelect.options).filter(function (o) { return o.value; });
 
     function applyTermFilter() {

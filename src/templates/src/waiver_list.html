@@ -4,9 +4,17 @@
   <div class="card">
     <div class="card-header">
       <h4>Fee Waiver Approvals</h4>
-      <a href="{% url 'waiver_create' %}" class="btn btn-primary">
-        Add Fee Waiver
-      </a>
+      <div>
+        <a href="{% url 'waiver_renew' %}" class="btn btn-success">
+          Renew Waivers for New Term
+        </a>
+        <a href="{% url 'waiver_report' %}" class="btn btn-info">
+          Waiver Report
+        </a>
+        <a href="{% url 'waiver_create' %}" class="btn btn-primary">
+          Add Fee Waiver
+        </a>
+      </div>
     </div>
 
     <div class="card-body">

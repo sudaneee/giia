@@ -1,0 +1,156 @@
+{% extends "src/partials/base.html" %}
+{% block content %}
+<div class="main-content mt-1">
+  <div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap">
+      <h4 class="mb-0">Renew Fee Waivers</h4>
+      <a href="{% url 'waiver_list' %}" class="btn btn-secondary btn-sm">Back to Waivers</a>
+    </div>
+
+    <div class="card-body">
+      <p class="text-muted mb-3">
+        Copy last term's waivers into a new term in one go. The old term's waivers are kept unchanged as history.
+      </p>
+
+      <!-- Step 1: choose terms -->
+      <form method="GET" class="form-row align-items-end mb-3">
+        <div class="col-md-4 mb-2">
+          <label class="font-weight-bold">Renew from</label>
+          <select name="from_term" class="form-control" required>
+            <option value="">Select term</option>
+            {% for session, terms in terms_by_session %}
+            <optgroup label="{{ session.name }}">
+              {% for t in terms %}
+              <option value="{{ t.id }}" {% if from_term and from_term.id == t.id %}selected{% endif %}>{{ t.name }} &mdash; {{ session.name }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4 mb-2">
+          <label class="font-weight-bold">Renew to</label>
+          <select name="to_term" class="form-control" required>
+            <option value="">Select term</option>
+            {% for session, terms in terms_by_session %}
+            <optgroup label="{{ session.name }}">
+              {% for t in terms %}
+              <option value="{{ t.id }}" {% if to_term and to_term.id == t.id %}selected{% endif %}>{{ t.name }} &mdash; {{ session.name }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4 mb-2">
+          <button type="submit" class="btn btn-primary">Show Waivers</button>
+        </div>
+      </form>
+
+      {% if same_term %}
+      <div class="alert alert-warning">"Renew to" must be a different term from "Renew from".</div>
+      {% endif %}
+
+      {% if from_term and to_term and not same_term %}
+        {% if rows %}
+        <!-- Step 2: pick who to renew -->
+        <form method="POST">
+          {% csrf_token %}
+          <input type="hidden" name="from_term" value="{{ from_term.id }}">
+          <input type="hidden" name="to_term" value="{{ to_term.id }}">
+
+          <div class="d-flex justify-content-between align-items-center flex-wrap mb-2">
+            <div>
+              <strong>{{ rows|length }}</strong> waiver(s) in {{ from_term.name }} {{ from_term.session.name }}.
+              {% if renewable_count %}
+                Untick anyone who should <strong>not</strong> continue into {{ to_term.name }} {{ to_term.session.name }}.
+              {% else %}
+                Everyone already has a waiver for {{ to_term.name }} {{ to_term.session.name }}.
+              {% endif %}
+            </div>
+            {% if renewable_count %}
+            <div>
+              <button type="button" class="btn btn-light btn-sm" id="tick-all">Tick all</button>
+              <button type="button" class="btn btn-light btn-sm" id="untick-all">Untick all</button>
+            </div>
+            {% endif %}
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered table-hover">
+              <thead class="thead-light">
+                <tr>
+                  <th style="width: 50px;">Renew</th>
+                  <th>Student</th>
+                  <th>Reg No</th>
+                  <th>Class</th>
+                  <th>{{ from_term.name }} %</th>
+                  <th style="width: 150px;">New %</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in rows %}
+                {% with w=row.waiver %}
+                <tr {% if row.existing %}class="text-muted" style="background:#f6f6f6;"{% endif %}>
+                  <td class="text-center align-middle">
+                    {% if row.existing %}
+                      &mdash;
+                    {% else %}
+                      <input type="checkbox" class="renew-box" name="renew" value="{{ w.id }}" {% if row.checked %}checked{% endif %}>
+                    {% endif %}
+                  </td>
+                  <td class="align-middle">{{ w.student.first_name }} {{ w.student.last_name }}</td>
+                  <td class="align-middle">{{ w.student.admission_number|default:"—" }}</td>
+                  <td class="align-middle">{{ w.student.enrolled_class|default:"—" }}</td>
+                  <td class="align-middle">{{ w.waiver_percentage }}%</td>
+                  <td class="align-middle">
+                    {% if row.existing %}
+                      {{ row.existing.waiver_percentage }}%
+                    {% else %}
+                      <select name="pct_{{ w.id }}" class="form-control form-control-sm">
+                        {% for p in percentages %}
+                        <option value="{{ p }}" {% if p == w.waiver_percentage %}selected{% endif %}>{{ p }}%</option>
+                        {% endfor %}
+                      </select>
+                    {% endif %}
+                  </td>
+                  <td class="align-middle small">
+                    {% if row.existing %}
+                      Already has a {{ row.existing.waiver_percentage }}% waiver for {{ to_term.name }}
+                    {% elif w.status == 'expired' %}
+                      <span class="text-danger">Expired last term</span>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endwith %}
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+          {% if renewable_count %}
+          <div class="text-right">
+            <button type="submit" class="btn btn-success"
+                    onclick="return confirm('Create waivers for the ticked students in {{ to_term.name|escapejs }} {{ to_term.session.name|escapejs }}?');">
+              Renew Ticked Waivers to {{ to_term.name }} {{ to_term.session.name }}
+            </button>
+          </div>
+          {% endif %}
+        </form>
+        {% else %}
+        <div class="alert alert-light border">No waivers found in {{ from_term.name }} {{ from_term.session.name }}.</div>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  function setAll(value) {
+    document.querySelectorAll('.renew-box').forEach(function (box) { box.checked = value; });
+  }
+  var tick = document.getElementById('tick-all'), untick = document.getElementById('untick-all');
+  if (tick) tick.addEventListener('click', function () { setAll(true); });
+  if (untick) untick.addEventListener('click', function () { setAll(false); });
+})();
+</script>
+{% endblock %}

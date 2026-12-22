@@ -5852,54 +5852,82 @@ def waiver_list(request):
         "waivers": waivers
     })
 
-@login_required
-def waiver_create(request):
-    if request.method == "POST":
-        student_id = request.POST.get("student")
-        session_id = request.POST.get("session")
-        term_id = request.POST.get("term")
-        percentage = request.POST.get("waiver_percentage")
+WAIVER_PERCENTAGES = [25, 50, 75, 100]
+WAIVER_STATUSES = ["active", "used", "expired"]
 
-        FeeWaiverApproval.objects.create(
-            student=get_object_or_404(Student, id=student_id),
-            session=get_object_or_404(Session, id=session_id),
-            term=get_object_or_404(Term, id=term_id),
-            waiver_percentage=percentage,
-            approved_by=request.user
-        )
 
-        return redirect("waiver_list")
-
-    return render(request, "src/waiver_form.html", {
+def _waiver_form_context(**extra):
+    context = {
         "students": Student.objects.all(),
         "sessions": Session.objects.all(),
         "terms": Term.objects.all(),
-        "percentages": [25, 50, 75, 100],
-    })
+        "percentages": WAIVER_PERCENTAGES,
+    }
+    context.update(extra)
+    return context
+
+
+@login_required
+def waiver_create(request):
+    if request.method == "POST":
+        student = get_object_or_404(Student, id=request.POST.get("student"))
+        session = get_object_or_404(Session, id=request.POST.get("session"))
+        term = get_object_or_404(Term, id=request.POST.get("term"))
+        try:
+            percentage = int(request.POST.get("waiver_percentage"))
+        except (TypeError, ValueError):
+            percentage = None
+
+        error = None
+        if term.session_id != session.id:
+            error = f"{term.name} does not belong to the {session.name} session."
+        elif percentage not in WAIVER_PERCENTAGES:
+            error = "Please choose a waiver percentage."
+        else:
+            existing = FeeWaiverApproval.objects.filter(student=student, term=term).first()
+            if existing:
+                error = (f"{student} already has a {existing.waiver_percentage}% waiver for "
+                         f"{term.name} {session.name}. Edit that one instead.")
+        if error:
+            messages.error(request, error)
+            return render(request, "src/waiver_form.html", _waiver_form_context(posted=request.POST))
+
+        FeeWaiverApproval.objects.create(
+            student=student,
+            session=session,
+            term=term,
+            waiver_percentage=percentage,
+            approved_by=request.user
+        )
+        messages.success(request, f"Waiver added for {student} ({term.name} {session.name}).")
+        return redirect("waiver_list")
+
+    return render(request, "src/waiver_form.html", _waiver_form_context())
 
 
 @login_required
 def waiver_update(request, pk):
+    """Only the percentage and status can be edited. Student, session and term
+    are locked: moving a waiver to a new term overwrote last term's record, so
+    new terms go through Renew Waivers (src/waivers.py) instead."""
     waiver = get_object_or_404(FeeWaiverApproval, pk=pk)
 
     if request.method == "POST":
-        waiver.student = get_object_or_404(Student, id=request.POST.get("student"))
-        waiver.session = get_object_or_404(Session, id=request.POST.get("session"))
-        waiver.term = get_object_or_404(Term, id=request.POST.get("term"))
-        waiver.waiver_percentage = request.POST.get("waiver_percentage")
-        waiver.status = request.POST.get("status")
-        waiver.save()
-
+        try:
+            percentage = int(request.POST.get("waiver_percentage"))
+        except (TypeError, ValueError):
+            percentage = None
+        if percentage in WAIVER_PERCENTAGES:
+            waiver.waiver_percentage = percentage
+        if request.POST.get("status") in WAIVER_STATUSES:
+            waiver.status = request.POST.get("status")
+        waiver.save(update_fields=["waiver_percentage", "status"])
+        messages.success(request, f"Waiver updated for {waiver.student} ({waiver.term.name} {waiver.session.name}).")
         return redirect("waiver_list")
 
-    return render(request, "src/waiver_form.html", {
-        "waiver": waiver,
-        "students": Student.objects.all(),
-        "sessions": Session.objects.all(),
-        "terms": Term.objects.all(),
-        "percentages": [25, 50, 75, 100],
-        "statuses": ["active", "used", "expired"],
-    })
+    return render(request, "src/waiver_form.html", _waiver_form_context(
+        waiver=waiver, statuses=WAIVER_STATUSES,
+    ))
 
 
 @login_required
